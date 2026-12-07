@@ -90,6 +90,7 @@
       "actions": [
         {
           "id": 1,
+          "key": "",
           "kind": "merge",
           "sources": [
             "/synthetic/library/Amber Adventure.nsp",
@@ -102,6 +103,7 @@
         },
         {
           "id": 2,
+          "key": "",
           "kind": "trash",
           "sources": [
             "/synthetic/library/Amber Adventure.nsp",
@@ -115,6 +117,7 @@
         },
         {
           "id": 3,
+          "key": "",
           "kind": "trim",
           "sources": [
             "/synthetic/library/Birch \u0026 Bloom.xci"
@@ -245,6 +248,7 @@
       "actions": [
         {
           "id": 1,
+          "key": "",
           "kind": "merge",
           "sources": [
             "/synthetic/library/Amber Adventure.nsp",
@@ -257,6 +261,7 @@
         },
         {
           "id": 2,
+          "key": "",
           "kind": "trash",
           "sources": [
             "/synthetic/library/Amber Adventure.nsp",
@@ -273,6 +278,7 @@
         },
         {
           "id": 3,
+          "key": "",
           "kind": "trim",
           "sources": [
             "/synthetic/library/Birch \u0026 Bloom.xci"
