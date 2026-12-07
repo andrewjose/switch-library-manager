@@ -218,7 +218,7 @@ func TestUnpackRarEncrypted(t *testing.T) {
 func TestUnpackRarMultiVolume(t *testing.T) {
 	dir := t.TempDir()
 	arc := filepath.Join(dir, "a.part1.rar")
-	// A sibling volume must NOT be picked up even if it exists.
+	// A first volume whose follow-on volume is not a real continuation is refused.
 	os.WriteFile(filepath.Join(dir, "a.part2.rar"), rar4(nil, false), 0o644)
 	os.WriteFile(arc, rar4([]rarEntry{{name: "a.nsp", data: "S"}}, true), 0o644)
 	if _, err := Unpack(arc, t.TempDir()); !errors.Is(err, ErrMultiVolume) {

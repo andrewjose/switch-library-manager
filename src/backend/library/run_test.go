@@ -493,11 +493,21 @@ func TestRunUnpackStage(t *testing.T) {
 		status[filepath.Base(a.Path)] = a
 	}
 	if len(status) != 5 || status["bad.7z"].Status != StatusFailed || status["a.zip"].TrashedTo == "" ||
-		status["set.part1.rar"].TrashedTo != "" || status["d.zip"].Status != StatusDone {
+		status["set.part1.rar"].TrashedTo == "" || len(status["set.part1.rar"].TrashedVolumes) != 1 ||
+		status["d.zip"].Status != StatusDone {
 		t.Fatalf("%+v", status)
 	}
 	if _, err := os.Stat(filepath.Join(root, "_to_delete", "a.zip")); err != nil {
 		t.Error("archive not moved to trash")
+	}
+	// a unpacked volume set moves with all of its volumes
+	for _, n := range []string{"set.part1.rar", "set.part2.rar"} {
+		if _, err := os.Stat(filepath.Join(root, "_to_delete", n)); err != nil {
+			t.Errorf("%s not moved to trash", n)
+		}
+		if _, err := os.Stat(filepath.Join(root, n)); err == nil {
+			t.Errorf("%s left behind", n)
+		}
 	}
 
 	// archive trash on another drive is kept
@@ -757,6 +767,34 @@ func TestRunOnlyAndSelectedLimitTheRun(t *testing.T) {
 	for _, a := range r.Actions {
 		if a.Status != StatusSkipped {
 			t.Errorf("an empty selection must skip everything: %+v", a)
+		}
+	}
+}
+
+func TestVolumeFiles(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{
+		"g.part1.rar", "g.part2.rar", "g.part3.rar", "g.part10.rar", "other.part2.rar", "gx.part2.rar",
+		"old.rar", "old.r00", "old.r01", "oldx.r00", "single.rar", "plain.zip",
+	} {
+		write(t, filepath.Join(dir, n), 1)
+	}
+	names := func(first string) string {
+		var out []string
+		for _, p := range volumeFiles(filepath.Join(dir, first)) {
+			out = append(out, filepath.Base(p))
+		}
+		return strings.Join(out, ",")
+	}
+	cases := map[string]string{
+		"g.part1.rar": "g.part1.rar,g.part10.rar,g.part2.rar,g.part3.rar",
+		"old.rar":     "old.rar,old.r00,old.r01",
+		"single.rar":  "single.rar",
+		"plain.zip":   "plain.zip",
+	}
+	for first, want := range cases {
+		if got := names(first); got != want {
+			t.Errorf("%s: got %s want %s", first, got, want)
 		}
 	}
 }

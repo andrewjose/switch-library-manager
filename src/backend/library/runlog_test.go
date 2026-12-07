@@ -55,3 +55,16 @@ func TestWriteRunLogSkipsPlansAndKeepsBareErrors(t *testing.T) {
 		t.Errorf("bare error not recorded:\n%s", log)
 	}
 }
+
+func TestUndoLinesIncludeExtraVolumes(t *testing.T) {
+	r := &Report{Archives: []ArchiveReport{{
+		Path: `D:\g.part1.rar`, TrashedTo: `D:\_to_delete\g.part1.rar`,
+		TrashedVolumes: map[string]string{`D:\g.part2.rar`: `D:\_to_delete\g.part2.rar`},
+	}}}
+	got := undoLines(r)
+	for _, want := range []string{"D:\\_to_delete\\g.part1.rar\tD:\\g.part1.rar", "D:\\_to_delete\\g.part2.rar\tD:\\g.part2.rar"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %q", want, got)
+		}
+	}
+}

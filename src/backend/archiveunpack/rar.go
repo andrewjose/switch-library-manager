@@ -12,24 +12,24 @@ import (
 	"github.com/nwaples/rardecode/v2"
 )
 
-// singleFile is an fs.FS exposing exactly one file. The RAR reader opens
-// follow-on volumes through its FS; with this one a multi-volume archive
-// fails with fs.ErrNotExist instead of silently reading sibling files.
-type singleFile struct {
-	name string // base name
-	path string // real path
+// volumeDir is an fs.FS exposing the files of the archive's own folder by plain
+// file name. The RAR reader asks it for the follow-on volumes of a multi-volume
+// set (name.part2.rar, name.r00, ...); it can never reach into other folders
+// because names containing a path separator are refused.
+type volumeDir struct {
+	dir string
 }
 
-func (s singleFile) Open(name string) (fs.File, error) {
-	if name != s.name {
+func (v volumeDir) Open(name string) (fs.File, error) {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
 	}
-	return os.Open(s.path)
+	return os.Open(filepath.Join(v.dir, name))
 }
 
 func openRar(archivePath string) (*rardecode.ReadCloser, error) {
 	base := filepath.Base(archivePath)
-	rc, err := rardecode.OpenReader(base, rardecode.FileSystem(singleFile{base, archivePath}))
+	rc, err := rardecode.OpenReader(base, rardecode.FileSystem(volumeDir{filepath.Dir(archivePath)}))
 	if err != nil {
 		return nil, rarErr(archivePath, err)
 	}
@@ -43,7 +43,9 @@ func rarErr(archivePath string, err error) error {
 		errors.Is(err, rardecode.ErrArchivedFileEncrypted),
 		errors.Is(err, rardecode.ErrBadPassword):
 		return fmt.Errorf("%w: %s", ErrEncrypted, filepath.Base(archivePath))
-	case errors.Is(err, rardecode.ErrMultiVolume), errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("%w: %s (a volume is missing or misnamed)", ErrMultiVolume, filepath.Base(archivePath))
+	case errors.Is(err, rardecode.ErrMultiVolume):
 		return fmt.Errorf("%w: %s", ErrMultiVolume, filepath.Base(archivePath))
 	}
 	return fmt.Errorf("read %s: %w", archivePath, err)

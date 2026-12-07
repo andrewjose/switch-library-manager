@@ -310,11 +310,12 @@ func unpackOne(ar *ArchiveReport, archive string, opts Options, folders []string
 		return
 	}
 	ar.Status = StatusDone
-	if !opts.Cleanup || isVolumeSet(archive) {
+	volumes := volumeFiles(archive)
+	if !opts.Cleanup || (len(volumes) == 1 && isVolumeSet(archive)) {
 		return
 	}
 	trash := TrashDirFor(archive, folders, opts.TrashFolder)
-	plan := pipeline.Plan{Actions: []pipeline.Action{{ID: 1, Kind: pipeline.ActionTrash, Sources: []string{archive},
+	plan := pipeline.Plan{Actions: []pipeline.Action{{ID: 1, Kind: pipeline.ActionTrash, Sources: volumes,
 		Reason: "archive unpacked"}}}
 	if !deps.SameVolume(archive, existingAncestor(trash)) {
 		ar.Error = "unpacked; archive kept because the trash folder is on another drive"
@@ -327,7 +328,48 @@ func unpackOne(ar *ArchiveReport, archive string, opts Options, folders []string
 	}
 	if len(out) == 1 {
 		ar.TrashedTo = out[0].Moved[archive]
+		for _, v := range volumes {
+			if v == archive {
+				continue
+			}
+			if dst := out[0].Moved[v]; dst != "" {
+				if ar.TrashedVolumes == nil {
+					ar.TrashedVolumes = map[string]string{}
+				}
+				ar.TrashedVolumes[v] = dst
+			}
+		}
 	}
+}
+
+// volumeFiles returns every file of the archive set that starts at first
+// (first included, first listed first): name.part1.rar with its name.partN.rar
+// siblings, or name.rar with name.r00, name.r01, ... A plain archive returns
+// just itself. Only files in the same folder count.
+func volumeFiles(first string) []string {
+	out := []string{first}
+	dir, base := filepath.Dir(first), filepath.Base(first)
+	var re *regexp.Regexp
+	if m := firstPartRar.FindStringSubmatch(base); m != nil {
+		re = regexp.MustCompile(`(?i)^` + regexp.QuoteMeta(m[1]) + `\.part\d+\.rar$`)
+	} else if strings.EqualFold(filepath.Ext(base), ".rar") {
+		stem := strings.TrimSuffix(base, filepath.Ext(base))
+		re = regexp.MustCompile(`(?i)^` + regexp.QuoteMeta(stem) + `\.r\d{2}$`)
+	} else {
+		return out
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return out
+	}
+	var rest []string
+	for _, e := range entries {
+		if e.Type().IsRegular() && e.Name() != base && re.MatchString(e.Name()) {
+			rest = append(rest, filepath.Join(dir, e.Name()))
+		}
+	}
+	sort.Strings(rest)
+	return append(out, rest...)
 }
 
 var (
@@ -335,6 +377,7 @@ var (
 	oldRarVolume   = regexp.MustCompile(`(?i)\.r\d{2}$`)
 	sevenZipVolume = regexp.MustCompile(`(?i)\.7z\.(\d{3})$`)
 	rarVolumeSet   = regexp.MustCompile(`(?i)\.part\d+\.rar$`)
+	firstPartRar   = regexp.MustCompile(`(?i)^(.*)\.part0*1\.rar$`)
 )
 
 // isFirstVolume reports whether an archive file starts an archive (a single

@@ -28,10 +28,11 @@ var (
 	// ErrEncrypted is returned when the archive (or a Switch file inside it) is
 	// password protected. Passwords are not supported.
 	ErrEncrypted = errors.New("archive is password protected")
-	// ErrMultiVolume is returned for archives split over several files
-	// (name.part1.rar, name.7z.001, ...). Join or extract them with a
-	// dedicated tool first.
-	ErrMultiVolume = errors.New("multi-volume archives are not supported")
+	// ErrMultiVolume is returned for split archives that cannot be read as a
+	// complete set: .7z.001 sets, a continuation volume given on its own, or a
+	// RAR set (name.part1.rar, name.rar + name.r00) with a volume missing from
+	// the folder. Complete RAR sets are read normally.
+	ErrMultiVolume = errors.New("multi-volume archive cannot be read (only RAR sets with every volume in the same folder are supported)")
 	// ErrTooLarge is returned when an archive declares an implausible size or
 	// entry count.
 	ErrTooLarge = errors.New("archive declares an implausible size")

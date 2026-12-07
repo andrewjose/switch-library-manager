@@ -89,6 +89,9 @@ func undoLines(r *Report) string {
 		if a.TrashedTo != "" {
 			lines = append(lines, a.TrashedTo+"\t"+a.Path)
 		}
+		for src, dst := range a.TrashedVolumes {
+			lines = append(lines, dst+"\t"+src)
+		}
 	}
 	for _, a := range r.Actions {
 		for src, dst := range a.Moved {

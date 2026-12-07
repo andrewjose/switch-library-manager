@@ -66,7 +66,10 @@ type ArchiveReport struct {
 	Extracted []string `json:"extracted,omitempty"`
 	// TrashedTo is set when cleanup moved the unpacked archive to _to_delete.
 	TrashedTo string `json:"trashed_to,omitempty"`
-	Error     string `json:"error,omitempty"`
+	// TrashedVolumes maps the other volumes of a multi-volume set (original
+	// path -> trash path) when they were moved together with the first one.
+	TrashedVolumes map[string]string `json:"trashed_volumes,omitempty"`
+	Error          string            `json:"error,omitempty"`
 	// Reason explains a skip (the files are already in the library).
 	Reason string `json:"reason,omitempty"`
 }
