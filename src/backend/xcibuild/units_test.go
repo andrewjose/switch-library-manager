@@ -267,3 +267,14 @@ func TestReadPfs0Bounds(t *testing.T) {
 		t.Fatal("expected short read error")
 	}
 }
+
+func TestMissingGenerationKeyExplainsOldKeysFile(t *testing.T) {
+	_, err := key(Keys{}, "key_area_key_application_0c", 16)
+	if err == nil || !strings.Contains(err.Error(), "missing key key_area_key_application_0c") ||
+		!strings.Contains(err.Error(), "prod.keys is too old") {
+		t.Fatalf("unhelpful error: %v", err)
+	}
+	if _, err := key(Keys{}, "header_key", 32); err == nil || strings.Contains(err.Error(), "too old") {
+		t.Fatalf("header_key is not generation-specific: %v", err)
+	}
+}

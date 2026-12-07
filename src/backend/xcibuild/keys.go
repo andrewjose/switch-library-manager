@@ -109,10 +109,24 @@ func key(p KeyProvider, name string, size int) ([]byte, error) {
 	}
 	k := p.Key(name)
 	if k == nil {
-		return nil, fmt.Errorf("missing key %s", name)
+		return nil, fmt.Errorf("missing key %s%s", name, generationHint(name))
 	}
 	if len(k) != size {
 		return nil, fmt.Errorf("key %s has %d bytes, want %d", name, len(k), size)
 	}
 	return k, nil
+}
+
+// generationHint explains a missing per-generation key (for example
+// key_area_key_application_0c): the game was built for a newer firmware
+// generation than the prod.keys file covers.
+func generationHint(name string) string {
+	i := strings.LastIndex(name, "_")
+	if i < 0 || len(name)-i-1 != 2 {
+		return ""
+	}
+	if _, err := hex.DecodeString(name[i+1:]); err != nil {
+		return ""
+	}
+	return " (prod.keys is too old for this game: it has no keys for key generation " + name[i+1:] + "; dump fresh keys from your own console on newer firmware)"
 }
