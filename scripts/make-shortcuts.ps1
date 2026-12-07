@@ -1,0 +1,44 @@
+# Builds the app (if needed) and creates Desktop shortcuts.
+# Run from anywhere:  powershell -ExecutionPolicy Bypass -File scripts\make-shortcuts.ps1
+# Options: -Rebuild forces a rebuild. Nothing is deleted or moved by this script.
+param([switch]$Rebuild)
+
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$src = Join-Path $repo 'src'
+$exe = Join-Path $src 'build\bin\switch-library-manager.exe'
+
+if ($Rebuild -or -not (Test-Path $exe)) {
+    Push-Location $src
+    try {
+        if (Get-Command wails -ErrorAction SilentlyContinue) {
+            wails generate module
+            wails build
+        } else {
+            Write-Host 'wails not found; using go build'
+            New-Item -ItemType Directory -Force -Path (Join-Path $src 'build\bin') | Out-Null
+            go build -tags 'desktop,production' -ldflags '-H windowsgui' -o $exe .
+        }
+    } finally {
+        Pop-Location
+    }
+}
+if (-not (Test-Path $exe)) { throw "Build did not produce $exe" }
+
+$desktop = [Environment]::GetFolderPath('Desktop')
+$shell = New-Object -ComObject WScript.Shell
+
+$gui = $shell.CreateShortcut((Join-Path $desktop 'Switch Library Manager.lnk'))
+$gui.TargetPath = $exe
+$gui.WorkingDirectory = Split-Path -Parent $exe
+$gui.Save()
+
+# Dry-run planner in a console window (changes nothing; pass --apply yourself to run it).
+$plan = $shell.CreateShortcut((Join-Path $desktop 'SLM Library Plan (dry run).lnk'))
+$plan.TargetPath = 'powershell.exe'
+$plan.Arguments = '-NoExit -Command "& ''' + $exe + ''' -m console --plan"'
+$plan.WorkingDirectory = Split-Path -Parent $exe
+$plan.Save()
+
+Write-Host "Created shortcuts on $desktop"
+Write-Host "Exe: $exe"
