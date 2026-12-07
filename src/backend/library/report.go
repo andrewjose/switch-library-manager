@@ -73,7 +73,9 @@ type ArchiveReport struct {
 
 // ActionReport is one planned pipeline action and what happened to it.
 type ActionReport struct {
-	ID      int      `json:"id"`
+	ID int `json:"id"`
+	// Key identifies the action across plans (see ActionKey).
+	Key     string   `json:"key"`
 	Kind    string   `json:"kind"` // "merge", "trim" or "trash"
 	Sources []string `json:"sources"`
 	Output  string   `json:"output,omitempty"`
@@ -205,6 +207,6 @@ func CheckPeanuts(list *peanuts.List, source string, games []peanuts.Game, inclu
 }
 
 func actionReport(a pipeline.Action) ActionReport {
-	return ActionReport{ID: a.ID, Kind: string(a.Kind), Sources: append([]string{}, a.Sources...),
-		Output: a.Output, After: a.After, Reason: a.Reason}
+	return ActionReport{ID: a.ID, Key: ActionKey(string(a.Kind), a.Output, a.Sources), Kind: string(a.Kind),
+		Sources: append([]string{}, a.Sources...), Output: a.Output, After: a.After, Reason: a.Reason}
 }

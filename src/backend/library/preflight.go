@@ -36,6 +36,9 @@ func preflight(actions []ActionReport, opts Options, deps Deps) []SpaceCheck {
 
 	for i := range actions {
 		a := &actions[i]
+		if a.Status == StatusSkipped {
+			continue // not selected: nothing to check
+		}
 		switch a.Kind {
 		case string(pipeline.ActionMerge):
 			if deps.Builder == nil {
@@ -126,7 +129,7 @@ func preflight(actions []ActionReport, opts Options, deps Deps) []SpaceCheck {
 			var used int64
 			for i := range actions {
 				a := &actions[i]
-				if a.Kind != string(pipeline.ActionMerge) || a.Status == StatusBlocked || filepath.Dir(a.Output) != dir {
+				if a.Kind != string(pipeline.ActionMerge) || a.Status == StatusBlocked || a.Status == StatusSkipped || filepath.Dir(a.Output) != dir {
 					continue
 				}
 				if used+a.Bytes+spaceMargin > c.Free {

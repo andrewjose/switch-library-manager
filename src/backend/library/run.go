@@ -37,6 +37,13 @@ type Options struct {
 	TrashFolder string
 	// OutputFolder holds merged XCIs; "" puts each beside its base NSP.
 	OutputFolder string
+	// Selected limits the run to the actions with these keys (ActionReport.Key);
+	// nil runs every action, an empty slice runs none. Actions that wait for
+	// a deselected action are deselected too.
+	Selected []string
+	// Only limits the run to the actions that mention this text (a game name,
+	// a folder or a title ID), keeping a game's merge and its moves together.
+	Only string
 	// OutputName is the merged-XCI name template (see Token*).
 	OutputName string
 
@@ -216,6 +223,8 @@ func Run(ctx context.Context, opts Options, deps Deps) (*Report, error) {
 		}
 		r.Actions = append(r.Actions, ar)
 	}
+
+	applySelection(r.Actions, opts)
 
 	// 4. preflight
 	progress("preflight", 0, len(r.Actions), "checking destinations")
@@ -402,7 +411,7 @@ func execute(ctx context.Context, r *Report, plan pipeline.Plan, deps Deps, prog
 	ok := map[int]bool{}
 	for i := range r.Actions {
 		ar := &r.Actions[i]
-		if ar.Status == StatusBlocked {
+		if ar.Status == StatusBlocked || ar.Status == StatusSkipped {
 			continue
 		}
 		if err := ctx.Err(); err != nil {

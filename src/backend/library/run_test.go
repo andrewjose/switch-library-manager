@@ -677,3 +677,86 @@ func TestPreflightBlocksUnreadableXCISource(t *testing.T) {
 		t.Errorf("the trash that depends on the blocked merge must be blocked too: %+v", acts[1])
 	}
 }
+
+func TestRunOnlyAndSelectedLimitTheRun(t *testing.T) {
+	deps := func() Deps { return Deps{Scanner: &fakeScanner{}, Builder: &fakeBuilder{}, FreeSpace: bigFree} }
+	byStatus := func(r *Report) map[string]int {
+		m := map[string]int{}
+		for _, a := range r.Actions {
+			m[a.Kind+":"+a.Status]++
+		}
+		return m
+	}
+
+	// Plan with --only: game A's actions stay planned, game B's trash is skipped.
+	root := library(t)
+	r, err := Run(context.Background(), Options{Folders: []string{root}, Merge: true, Cleanup: true, Only: "0100000000010000"}, deps())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := byStatus(r)
+	if got["merge:planned"] != 1 || got["trash:skipped"] != 1 || got["trash:planned"] == 0 {
+		t.Fatalf("plan with Only: %v", got)
+	}
+	for _, a := range r.Actions {
+		if a.Key == "" {
+			t.Errorf("action %d has no key", a.ID)
+		}
+		if a.Status == StatusSkipped && a.BlockedReason != "not selected" {
+			t.Errorf("action %d: %q", a.ID, a.BlockedReason)
+		}
+	}
+
+	// Apply with --only changes only game A.
+	r, err = Run(context.Background(), Options{Folders: []string{root}, Merge: true, Cleanup: true, Apply: true, Only: "0100000000010000"}, deps())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := byStatus(r); got["merge:done"] != 1 || got["trash:skipped"] != 1 || got["trash:failed"] != 0 {
+		t.Fatalf("apply with Only: %v", got)
+	}
+	if _, err := os.Stat(filepath.Join(root, "sub", "B [0100000000020000][v0] copy.nsp")); err != nil {
+		t.Errorf("game B's NSP must be untouched: %v", err)
+	}
+
+	// Selected keys: pick one planned action from a fresh plan; everything else is skipped.
+	root = library(t)
+	full, err := Run(context.Background(), Options{Folders: []string{root}, Merge: true, Cleanup: true}, deps())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var trashKey string
+	for _, a := range full.Actions {
+		if a.Kind == "trash" && a.After == 0 {
+			trashKey = a.Key
+		}
+	}
+	if trashKey == "" {
+		t.Fatalf("no standalone trash action in %+v", full.Actions)
+	}
+	r, err = Run(context.Background(), Options{Folders: []string{root}, Merge: true, Cleanup: true, Selected: []string{trashKey}}, deps())
+	if err != nil {
+		t.Fatal(err)
+	}
+	planned := 0
+	for _, a := range r.Actions {
+		if a.Status == StatusPlanned {
+			planned++
+			if a.Key != trashKey {
+				t.Errorf("unexpected planned action %+v", a)
+			}
+		}
+	}
+	if planned != 1 {
+		t.Errorf("planned %d, want 1: %v", planned, byStatus(r))
+	}
+	r, err = Run(context.Background(), Options{Folders: []string{root}, Merge: true, Cleanup: true, Selected: []string{}}, deps())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range r.Actions {
+		if a.Status != StatusSkipped {
+			t.Errorf("an empty selection must skip everything: %+v", a)
+		}
+	}
+}

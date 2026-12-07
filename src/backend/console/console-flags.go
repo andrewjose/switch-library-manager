@@ -50,6 +50,7 @@ type ConsoleFlags struct {
 	PeanutsFlags   flagValue
 	PeanutsRefresh flagValue
 	ReportJSON     flagValue
+	Only           flagValue
 }
 
 // PipelineMode reports whether the console should run the library pipeline.
@@ -67,7 +68,7 @@ var (
 	pipelinePlan, pipelineApply                                  bool
 	pipelineUnpack, pipelineMerge, pipelineCleanup, pipelineTrim bool
 	pipelineKeys, pipelineOutputName, pipelineOutputFolder       string
-	pipelineTrashFolder, pipelineReportJSON                      string
+	pipelineTrashFolder, pipelineReportJSON, pipelineOnly        string
 	peanutsFlags, peanutsRefresh                                 bool
 )
 
@@ -94,6 +95,7 @@ func InitializeFlags() {
 	flag.StringVar(&pipelineTrashFolder, "trash-folder", "", "library pipeline: trash folder name or absolute path (default _to_delete)")
 	flag.BoolVar(&peanutsFlags, "peanuts-flags", false, "print Peanuts Native cross-check flags (version mismatches and supported games not in the library)")
 	flag.BoolVar(&peanutsRefresh, "peanuts-refresh", false, "download the latest Peanuts Native list before the check (overrides settings; off = offline)")
+	flag.StringVar(&pipelineOnly, "only", "", "library pipeline: only act on games whose files mention this text (a name, folder or title ID); a game's merge and moves stay together")
 	flag.StringVar(&pipelineReportJSON, "report-json", "", "library pipeline: also write the report as JSON to this file (- for stdout)")
 
 	flag.Parse()
@@ -167,6 +169,7 @@ func GetFlagsValues() *ConsoleFlags {
 		PeanutsFlags:   bools("peanuts-flags", peanutsFlags),
 		PeanutsRefresh: bools("peanuts-refresh", peanutsRefresh),
 		ReportJSON:     visited("report-json", pipelineReportJSON),
+		Only:           visited("only", pipelineOnly),
 	}
 
 	return consoleFlagsInstance

@@ -4,7 +4,8 @@ import test from "node:test";
 import vm from "node:vm";
 import {
     PIPELINE_DEFAULTS, buildsText, defaultRunOptions, formatBytes, hasWork, peanutsBadgeHtml, peanutsExportText,
-    peanutsFlagFor, peanutsTooltip, peanutsView, pipelineSettings, planSummary, resultsView, trashFolders, unpackableArchives, peanutsRowMatches
+    peanutsFlagFor, peanutsTooltip, peanutsView, pipelineSettings, planSummary, resultsView, trashFolders, unpackableArchives, peanutsRowMatches,
+    defaultSelection, toggleSelection, selectedActionKeys
 } from "../frontend/library_pipeline.js";
 
 const fixtures = JSON.parse(await readFile(new URL("./ui/pipeline_fixtures.json", import.meta.url), "utf8"));
@@ -156,4 +157,70 @@ test("Peanuts library filters combine", () => {
     assert.equal(peanutsRowMatches(view, row("0100000000020000".toLowerCase()), false, true), true);
     assert.equal(peanutsRowMatches(peanutsView(null), row("x"), false, true), false);
     assert.equal(peanutsView(null).supported.size, 0);
+});
+
+function selectionReport() {
+    const action = (id, key, kind, status, after = 0, extra = {}) => ({id, key, kind, status, after, sources: ["/a/" + key], bytes: 0, ...extra});
+    return {mode: "plan", archives: [], space: [], summary: {bytes_to_write: 999, bytes_trimmed: 5},
+        actions: [
+            action(1, "merge-A", "merge", "planned", 0, {bytes: 1000}),
+            action(2, "trash-A1", "trash", "planned", 1),
+            action(3, "trash-A2", "trash", "planned", 1),
+            action(4, "merge-B", "merge", "planned", 0, {bytes: 500}),
+            action(5, "trash-B", "trash", "planned", 4),
+            action(6, "trash-C", "trash", "planned"),
+            action(7, "merge-D", "merge", "blocked")
+        ]};
+}
+
+test("selection defaults to every planned action", () => {
+    const report = selectionReport();
+    assert.deepEqual([...defaultSelection(report)].sort(), ["merge-A", "merge-B", "trash-A1", "trash-A2", "trash-B", "trash-C"]);
+    assert.deepEqual(selectedActionKeys(report, defaultSelection(report)).length, 6);
+    assert.deepEqual(selectedActionKeys(report, new Set()), []);
+});
+
+test("a merge and the moves that wait for it are ticked together", () => {
+    const report = selectionReport();
+    let selection = toggleSelection(report, defaultSelection(report), "merge-A", false);
+    assert.deepEqual([...selection].sort(), ["merge-B", "trash-B", "trash-C"]);
+    // ticking a move brings its merge back, but not the other move
+    selection = toggleSelection(report, selection, "trash-A1", true);
+    assert.deepEqual([...selection].sort(), ["merge-A", "merge-B", "trash-A1", "trash-B", "trash-C"]);
+    // a move can be unticked on its own
+    selection = toggleSelection(report, selection, "trash-A1", false);
+    assert.equal(selection.has("merge-A"), true);
+    assert.equal(selection.has("trash-A1"), false);
+    // ticking a merge ticks its moves
+    selection = toggleSelection(report, new Set(), "merge-B", true);
+    assert.deepEqual([...selection].sort(), ["merge-B", "trash-B"]);
+    assert.equal(toggleSelection(report, new Set(["x"]), "no-such-key", true).has("x"), true);
+});
+
+test("the confirmation summary and hasWork follow the ticks", () => {
+    const report = selectionReport();
+    const all = defaultSelection(report);
+    assert.match(planSummary(report, "_to_delete", all), /2 merges into XCI \(about 1\.5 KiB to write\)/);
+    assert.doesNotMatch(planSummary(report, "_to_delete", all), /left out/);
+    const some = toggleSelection(report, all, "merge-A", false);
+    const text = planSummary(report, "_to_delete", some);
+    assert.match(text, /1 merge into XCI \(about 500 B to write\)/);
+    assert.match(text, /3 actions left out \(not ticked\)/);
+    assert.match(text, /1 blocked action will not run/);
+    assert.equal(hasWork(report, new Set()), false);
+    assert.equal(hasWork(report, some), true);
+    assert.equal(hasWork(report), true);
+});
+
+test("results view marks tickable rows", () => {
+    const report = selectionReport();
+    const view = resultsView(report, "_to_delete", toggleSelection(report, defaultSelection(report), "trash-C", false));
+    assert.equal(view.selectable, true);
+    assert.equal(view.plannedCount, 6);
+    assert.equal(view.selectedCount, 5);
+    const byId = Object.fromEntries(view.actions.map(a => [a.id, a]));
+    assert.equal(byId[6].canSelect && byId[6].selected, false);
+    assert.equal(byId[1].canSelect && byId[1].selected, true);
+    assert.equal(byId[7].canSelect, false);
+    assert.equal(resultsView({...report, mode: "apply"}, "_to_delete").selectable, false);
 });

@@ -125,9 +125,42 @@ export function formatBytes(bytes) {
     return size.toFixed(size >= 100 ? 0 : 1) + " " + units[unit];
 }
 
-// Actions an apply would run: not blocked.
-export function runnableActions(report) {
-    return (report && report.actions || []).filter(action => action.status !== "blocked");
+// Actions an apply would run: planned (not blocked, not left out), and ticked
+// when a selection (a Set of action keys) is given.
+export function runnableActions(report, selection) {
+    return (report && report.actions || []).filter(action =>
+        action.status !== "blocked" && action.status !== "skipped" && (!selection || selection.has(action.key)));
+}
+
+// Every planned action, ticked.
+export function defaultSelection(report) {
+    return new Set((report && report.actions || []).filter(action => action.status === "planned").map(action => action.key));
+}
+
+// Ticks or unticks one action. A merge and the moves that wait for it go
+// together: unticking a merge unticks them, ticking one of them ticks its merge
+// again (a move only makes sense after its merge), and ticking a merge ticks
+// them. Returns a new Set.
+export function toggleSelection(report, selection, key, checked) {
+    const next = new Set(selection || []);
+    const actions = report && report.actions || [];
+    const target = actions.find(action => action.key === key);
+    if (!target) return next;
+    const waiting = actions.filter(action => action.after === target.id && action.status === "planned");
+    if (checked) {
+        next.add(key);
+        const parent = target.after ? actions.find(action => action.id === target.after) : null;
+        if (parent && parent.status === "planned") next.add(parent.key);
+        if (target.kind === "merge") waiting.forEach(action => next.add(action.key));
+    } else {
+        next.delete(key);
+        waiting.forEach(action => next.delete(action.key));
+    }
+    return next;
+}
+
+export function selectedActionKeys(report, selection) {
+    return runnableActions(report, selection).map(action => action.key);
 }
 
 export function plural(count, one, many) {
@@ -139,20 +172,27 @@ export function unpackableArchives(report) {
     return (report && report.archives || []).filter(archive => archive.status !== "skipped");
 }
 
-// The plan summary shown in the confirmation dialog.
-export function planSummary(report, trashFolder) {
-    const actions = runnableActions(report);
+// The plan summary shown in the confirmation dialog. With a selection (a Set
+// of action keys) it describes only the ticked actions.
+export function planSummary(report, trashFolder, selection) {
+    const actions = runnableActions(report, selection);
     const count = kind => actions.filter(action => action.kind === kind).length;
     const moved = actions.filter(action => action.kind === "trash")
         .reduce((total, action) => total + (action.sources || []).length, 0);
+    const sum = kind => actions.filter(action => action.kind === kind).reduce((total, action) => total + (action.bytes || 0), 0);
+    const bytesToWrite = selection ? sum("merge") : report?.summary?.bytes_to_write;
+    const bytesTrimmed = selection ? sum("trim") : report?.summary?.bytes_trimmed;
     const archives = unpackableArchives(report).length;
-    const blocked = (report && report.actions || []).length - actions.length;
+    const all = report && report.actions || [];
+    const blocked = all.filter(action => action.status === "blocked").length;
+    const leftOut = selection ? all.filter(action => action.status === "planned" && !selection.has(action.key)).length : 0;
     const lines = [
-        plural(count("merge"), "merge", "merges") + " into XCI (about " + formatBytes(report?.summary?.bytes_to_write) + " to write)",
-        plural(count("trim"), "trim", "trims") + " (" + formatBytes(report?.summary?.bytes_trimmed) + " freed)",
+        plural(count("merge"), "merge", "merges") + " into XCI (about " + formatBytes(bytesToWrite) + " to write)",
+        plural(count("trim"), "trim", "trims") + " (" + formatBytes(bytesTrimmed) + " freed)",
         plural(moved, "file", "files") + " moved to " + (trashFolder || "_to_delete")
     ];
     if (archives) lines.unshift(plural(archives, "archive", "archives") + " unpacked first (their contents are planned during the run)");
+    if (leftOut) lines.push(plural(leftOut, "action", "actions") + " left out (not ticked)");
     if (blocked) lines.push(plural(blocked, "blocked action", "blocked actions") + " will not run");
     const space = (report && report.space || []).filter(check => check.known && !check.ok);
     if (space.length) lines.push("Not enough free space in: " + space.map(check => check.dir).join(", "));
@@ -160,8 +200,8 @@ export function planSummary(report, trashFolder) {
 }
 
 // Whether an apply would do anything.
-export function hasWork(report) {
-    return runnableActions(report).length > 0 || unpackableArchives(report).length > 0;
+export function hasWork(report, selection) {
+    return runnableActions(report, selection).length > 0 || unpackableArchives(report).length > 0;
 }
 
 // Unique trash folders the report moves files to.
@@ -182,7 +222,7 @@ export const STATUS_CLASSES = Object.freeze({
 });
 
 // Template data for the results view.
-export function resultsView(report, trashFolder) {
+export function resultsView(report, trashFolder, selection) {
     if (!report) return null;
     const summary = report.summary || {};
     return {
@@ -195,7 +235,12 @@ export function resultsView(report, trashFolder) {
             plural(summary.trashes || 0, "move to " + (trashFolder || "_to_delete"), "moves to " + (trashFolder || "_to_delete")),
             plural(summary.blocked || 0, "blocked", "blocked")
         ].join(", ") + (report.mode === "apply" ? ", " + (summary.done || 0) + " done, " + (summary.failed || 0) + " failed" : ""),
+        selectable: report.mode !== "apply",
+        selectedCount: (report.actions || []).filter(action => action.status === "planned" && (!selection || selection.has(action.key))).length,
+        plannedCount: (report.actions || []).filter(action => action.status === "planned").length,
         actions: (report.actions || []).map(action => Object.assign({}, action, {
+            canSelect: report.mode !== "apply" && action.status === "planned",
+            selected: !selection || selection.has(action.key),
             statusClass: STATUS_CLASSES[action.status] || "text-bg-light",
             note: [action.blocked_reason, action.error].filter(Boolean).join("; "),
             size: action.bytes ? formatBytes(action.bytes) : ""

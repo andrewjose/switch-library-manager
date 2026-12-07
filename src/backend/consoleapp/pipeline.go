@@ -70,6 +70,7 @@ func pipelineRequestFrom(p settings.LibraryPipelineSettings, f *console.ConsoleF
 			TrashFolder:  text(&f.TrashFolder, p.TrashFolder),
 			OutputFolder: text(&f.OutputFolder, p.OutputFolder),
 			OutputName:   text(&f.OutputName, p.OutputNameTemplate),
+			Only:         text(&f.Only, ""),
 			// Andrew wants both kinds of flags: version mismatches and
 			// supported games that are not in the library.
 			PeanutsIncludeMissing: p.PeanutsIncludeMissing || on(&f.PeanutsFlags, false),

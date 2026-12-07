@@ -754,12 +754,20 @@
 
         <h5>Actions</h5>
         {{if view.actions.length}}
+        {{if view.selectable && view.plannedCount}}
+        <div class="pipeline-selection">
+          <span role="status">{{:view.selectedCount}} of {{:view.plannedCount}} actions ticked. Apply runs only the ticked ones.</span>
+          <button type="button" class="btn btn-outline-secondary btn-sm pipeline-select-all">Tick all</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm pipeline-select-none">Untick all</button>
+        </div>
+        {{/if}}
         <div class="table-responsive">
           <table class="table table-sm align-middle pipeline-actions">
-            <thead><tr><th scope="col">#</th><th scope="col">Action</th><th scope="col">Sources</th><th scope="col">Output</th><th scope="col">Status</th><th scope="col">Reason</th></tr></thead>
+            <thead><tr>{{if view.selectable}}<th scope="col"><span class="visually-hidden">Run</span></th>{{/if}}<th scope="col">#</th><th scope="col">Action</th><th scope="col">Sources</th><th scope="col">Output</th><th scope="col">Status</th><th scope="col">Reason</th></tr></thead>
             <tbody>
               {{for view.actions}}
               <tr data-action-id="{{:id}}">
+                {{if ~root.view.selectable}}<td>{{if canSelect}}<input type="checkbox" class="form-check-input pipeline-action-select" data-key="{{attr:key}}" aria-label="Run action {{:id}}" {{if selected}}checked{{/if}}>{{/if}}</td>{{/if}}
                 <td>{{:id}}{{if after}}<div class="text-secondary small">after {{:after}}</div>{{/if}}</td>
                 <td>{{>kind}}{{if size}}<div class="text-secondary small">{{>size}}</div>{{/if}}</td>
                 <td>{{for sources}}<div><code>{{>#data}}</code></div>{{/for}}</td>

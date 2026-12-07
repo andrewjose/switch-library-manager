@@ -50,6 +50,7 @@ import {
     pipelineSettings,
     planSummary,
     resultsView,
+    defaultSelection, toggleSelection, selectedActionKeys
 } from './library_pipeline.js'
 import {
     EMPTY_CATALOG_FILTER, catalogFilterActive, catalogRowMatches, genreOptions, normalizeCatalogFilter
@@ -109,6 +110,7 @@ $(function () {
         // Library pipeline tab: per-run choices, last result and error.
         pipelineOptions: undefined,
         pipelineResult: undefined,
+        pipelineSelection: null,
         pipelineError: undefined
     };
 
@@ -2083,7 +2085,7 @@ $(function () {
             if (!container) return;
             $(container).html($("#pipelineResultsTemplate").render({
                 error: state.pipelineError,
-                view: resultsView(state.pipelineResult?.report, pipelineSettings(state.settings).trash_folder)
+                view: resultsView(state.pipelineResult?.report, pipelineSettings(state.settings).trash_folder, state.pipelineSelection)
             }));
         }
 
@@ -2142,16 +2144,22 @@ $(function () {
             const options = collectPipelineOptions();
             pipelinePending = true;
             try {
+                // Apply keeps the ticks of the plan on screen; a new plan ticks everything.
+                const previous = apply ? state.pipelineSelection : null;
                 const plan = await runPipeline(false, options);
+                const defaults = defaultSelection(plan.report);
+                state.pipelineSelection = previous ? new Set([...defaults].filter(key => previous.has(key))) : defaults;
                 loadTab("#pipeline");
                 if (!apply) return;
-                if (!hasWork(plan.report)) {
-                    await ShowMessage("info", "Nothing to apply", "The plan has no actions to run.", "");
+                const selection = state.pipelineSelection;
+                if (!hasWork(plan.report, selection)) {
+                    await ShowMessage("info", "Nothing to apply", "No actions are ticked and there are no archives to unpack.", "");
                     return;
                 }
-                const confirmed = await ConfirmLibraryPipeline(planSummary(plan.report, pipelineSettings(state.settings).trash_folder));
+                const confirmed = await ConfirmLibraryPipeline(planSummary(plan.report, pipelineSettings(state.settings).trash_folder, selection));
                 if (!confirmed) return;
-                await runPipeline(true, options);
+                await runPipeline(true, {...options, selected_actions: selectedActionKeys(plan.report, selection)});
+                state.pipelineSelection = null;
                 loadTab("#pipeline");
             } catch (error) {
                 state.pipelineError = settingsErrorMessage(error);
@@ -2160,6 +2168,32 @@ $(function () {
                 pipelinePending = false;
             }
         }
+
+        function rerenderPipelineResults() {
+            const scroll = window.scrollY;
+            renderPipelineResults();
+            window.scrollTo(0, scroll);
+        }
+
+        $("body").on("change", ".pipeline-action-select", e => {
+            const report = state.pipelineResult?.report;
+            if (!report) return;
+            state.pipelineSelection = toggleSelection(report, state.pipelineSelection ?? defaultSelection(report),
+                e.currentTarget.dataset.key, e.currentTarget.checked);
+            rerenderPipelineResults();
+        });
+
+        $("body").on("click", ".pipeline-select-all", () => {
+            const report = state.pipelineResult?.report;
+            if (!report) return;
+            state.pipelineSelection = defaultSelection(report);
+            rerenderPipelineResults();
+        });
+
+        $("body").on("click", ".pipeline-select-none", () => {
+            state.pipelineSelection = new Set();
+            rerenderPipelineResults();
+        });
 
         $("body").on("click", ".pipeline-plan-action", e => {
             e.preventDefault();

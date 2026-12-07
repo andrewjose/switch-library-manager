@@ -23,6 +23,10 @@ type LibraryPipelineRunOptions struct {
 	Trim         bool   `json:"trim"`
 	KeysPath     string `json:"keys_path"`
 	OutputFolder string `json:"output_folder"`
+	// SelectedActions limits a run to the actions with these keys (the keys
+	// of the actions the person ticked in the plan). Omitted (null) runs every
+	// action; an empty list runs none.
+	SelectedActions []string `json:"selected_actions"`
 }
 
 // LibraryPipelineResult is the answer to a plan or apply run: the pipeline
@@ -171,6 +175,7 @@ func pipelineOptions(p settings.LibraryPipelineSettings, o LibraryPipelineRunOpt
 	return library.Options{
 		Folders: folders, Recursive: recursive, Apply: apply,
 		Unpack: o.Unpack, Merge: o.Merge, Cleanup: o.Cleanup, Trim: o.Trim,
+		Selected:              o.SelectedActions,
 		TrashFolder:           p.TrashFolder,
 		OutputFolder:          strings.TrimSpace(o.OutputFolder),
 		OutputName:            p.OutputNameTemplate,
