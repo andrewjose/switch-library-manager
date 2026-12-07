@@ -547,7 +547,7 @@ func TestRunPeanuts(t *testing.T) {
 		t.Errorf("%+v", f)
 	}
 	var buf bytes.Buffer
-	if err := WriteText(&buf, r, TextOptions{Peanuts: true, Skipped: true}); err != nil {
+	if err := WriteText(&buf, r, TextOptions{Peanuts: true, Skipped: true, MissingList: true}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(buf.String(), "MISMATCH") || !strings.Contains(buf.String(), "MISSING") || !strings.Contains(buf.String(), "PLAN") {
@@ -555,5 +555,17 @@ func TestRunPeanuts(t *testing.T) {
 	}
 	if CheckPeanuts(nil, "", nil, true) != nil {
 		t.Error("nil list")
+	}
+}
+
+func TestWriteTextHidesMissingListByDefault(t *testing.T) {
+	r := &Report{Mode: ModePlan, Peanuts: &PeanutsReport{Source: "snapshot", AppVersion: "1", NotInLibrary: 2,
+		Flags: []PeanutsFlag{{Kind: "not-in-library", TitleID: "A", Name: "A", Message: "m"}}}}
+	var buf bytes.Buffer
+	if err := WriteText(&buf, r, TextOptions{Peanuts: true}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "MISSING") || !strings.Contains(buf.String(), "--peanuts-flags") {
+		t.Fatalf("%s", buf.String())
 	}
 }

@@ -12,6 +12,9 @@ import (
 type TextOptions struct {
 	Peanuts bool // print the Peanuts Native flags
 	Skipped bool // print skipped files
+	// MissingList prints every supported-but-not-in-library game; without it
+	// only the count is shown (the list is long).
+	MissingList bool
 }
 
 // WriteText prints a report for the console.
@@ -94,7 +97,7 @@ func WriteText(w io.Writer, r *Report, o TextOptions) error {
 	}
 
 	if o.Peanuts {
-		writePeanuts(p, r.Peanuts)
+		writePeanuts(p, r.Peanuts, o.MissingList)
 	}
 
 	s := r.Summary
@@ -112,7 +115,7 @@ func WriteText(w io.Writer, r *Report, o TextOptions) error {
 	return p.err
 }
 
-func writePeanuts(p *printer, pr *PeanutsReport) {
+func writePeanuts(p *printer, pr *PeanutsReport, missingList bool) {
 	if pr == nil {
 		p.f("\nPeanuts Native check: off\n")
 		return
@@ -125,9 +128,15 @@ func writePeanuts(p *printer, pr *PeanutsReport) {
 	for _, f := range pr.Flags {
 		tag := "MISMATCH"
 		if f.Kind == "not-in-library" {
+			if !missingList {
+				continue
+			}
 			tag = "MISSING "
 		}
 		p.f("  %s %s [%s] %s\n", tag, f.TitleID, f.Name, f.Message)
+	}
+	if !missingList && pr.NotInLibrary > 0 {
+		p.f("  (%d supported game(s) are not in your library; use --peanuts-flags to list them)\n", pr.NotInLibrary)
 	}
 }
 

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/trembon/switch-library-manager/backend/console"
@@ -84,40 +83,6 @@ func pipelineRequestFrom(p settings.LibraryPipelineSettings, f *console.ConsoleF
 	return req, nil
 }
 
-// builderKeys returns the key source for the XCI builder: the explicit keys
-// path when given (a file, or a folder holding prod.keys), otherwise the keys
-// the application already loaded. It returns nil when no usable header_key
-// is available, which blocks merges in the preflight.
-func builderKeys(keysPath string, appKeys xcibuild.HexKeySource) (xcibuild.KeyProvider, error) {
-	if keysPath != "" {
-		if !strings.EqualFold(filepath.Ext(keysPath), ".keys") {
-			keysPath = filepath.Join(keysPath, "prod.keys")
-		}
-		keys, err := xcibuild.LoadKeys(keysPath)
-		if err != nil {
-			return nil, err
-		}
-		return keys, nil
-	}
-	if appKeys == nil {
-		return nil, errors.New("no keys loaded")
-	}
-	provider := xcibuild.HexKeys{Source: appKeys}
-	if provider.Key("header_key") == nil {
-		return nil, errors.New("keys file has no header_key")
-	}
-	return provider, nil
-}
-
-// pipelineFolders lists the library folder first, then the scan folders.
-func pipelineFolders(library string, scan []string) []string {
-	out := []string{}
-	if strings.TrimSpace(library) != "" {
-		out = append(out, library)
-	}
-	return append(out, scan...)
-}
-
 // runPipeline is the console's library pipeline mode (--plan, --apply,
 // --peanuts-flags). It needs no network unless the Peanuts refresh is on.
 func (c *Console) runPipeline(settingsObj *settings.AppSettings) {
@@ -134,7 +99,7 @@ func (c *Console) runPipelineTo(out io.Writer, settingsObj *settings.AppSettings
 	if c.consoleFlags != nil && c.consoleFlags.NspFolder.IsSet() && c.consoleFlags.NspFolder.String() != "" {
 		libraryFolder = c.consoleFlags.NspFolder.String()
 	}
-	folders := pipelineFolders(libraryFolder, settingsObj.Paths.ScanFolders)
+	folders := library.Folders(libraryFolder, settingsObj.Paths.ScanFolders)
 	if len(folders) == 0 {
 		return errors.New("no folder to scan; set paths.library_folder in settings.json or pass -f")
 	}
@@ -150,6 +115,13 @@ func (c *Console) runPipelineTo(out io.Writer, settingsObj *settings.AppSettings
 	// Keys: the scan reads them through the settings singleton; the builder
 	// may use its own keys file.
 	appKeys, _ := settings.InitSwitchKeys(c.baseFolder)
+	if (appKeys == nil || appKeys.GetKey("header_key") == "") && req.KeysPath != "" {
+		// Discovery found nothing: use the keys path given for the pipeline
+		// for the scan too, so NSP/XCI files without name tags can be read.
+		if k, err := settings.InitSwitchKeysFromPath(req.KeysPath); err == nil {
+			appKeys = k
+		}
+	}
 	var appSource xcibuild.HexKeySource
 	if appKeys != nil {
 		appSource = appKeys
@@ -157,14 +129,9 @@ func (c *Console) runPipelineTo(out io.Writer, settingsObj *settings.AppSettings
 	if appKeys == nil || appKeys.GetKey("header_key") == "" {
 		fmt.Fprintln(out, "NOTE: keys file was not found, deep scan is disabled; the library is read from file name tags.")
 	}
-	deps := library.Deps{Inspect: library.InspectXCI, Unpack: library.UnpackArchive}
-	if req.Options.Merge {
-		keys, err := builderKeys(req.KeysPath, appSource)
-		if err != nil {
-			fmt.Fprintf(out, "NOTE: merges are blocked, the XCI builder has no keys: %v\n", err)
-		} else {
-			deps.Builder = &xcibuild.Builder{Keys: keys}
-		}
+	deps, note := library.NewDeps(nil, req.Options.Merge, req.KeysPath, appSource)
+	if note != "" {
+		fmt.Fprintf(out, "NOTE: %s\n", note)
 	}
 
 	if req.PeanutsCheck {
@@ -191,7 +158,7 @@ func (c *Console) runPipelineTo(out io.Writer, settingsObj *settings.AppSettings
 	if err != nil {
 		return err
 	}
-	if err := library.WriteText(out, report, library.TextOptions{Peanuts: req.PeanutsCheck, Skipped: true}); err != nil {
+	if err := library.WriteText(out, report, library.TextOptions{Peanuts: req.PeanutsCheck, Skipped: true, MissingList: c.consoleFlags != nil && c.consoleFlags.PeanutsFlags.IsSet() && c.consoleFlags.PeanutsFlags.Bool()}); err != nil {
 		return err
 	}
 	return writeReportJSON(out, req.ReportJSON, report)

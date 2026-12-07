@@ -88,3 +88,28 @@ func InitSwitchKeys(baseFolder string) (*switchKeys, error) {
 	logger.Infof("Loaded prod.keys from: %v", path)
 	return keysInstance, nil
 }
+
+// InitSwitchKeysFromPath loads prod.keys from an explicit file, or from a
+// folder that contains prod.keys, and makes them the active keys. It is the
+// fallback when the usual discovery (settings.json, base folder, ~/.switch)
+// found nothing, for example when the pipeline is given a keys path.
+func InitSwitchKeysFromPath(path string) (*switchKeys, error) {
+	if path == "" {
+		return nil, errors.New("no keys path given")
+	}
+	if !strings.EqualFold(filepath.Ext(path), ".keys") {
+		path = filepath.Join(path, "prod.keys")
+	}
+	p, err := properties.LoadFile(path, properties.UTF8)
+	if err != nil {
+		return nil, errors.New("Error trying to read prod.keys [reason:" + err.Error() + "]")
+	}
+	loaded := &switchKeys{keys: map[string]string{}}
+	for _, key := range p.Keys() {
+		value, _ := p.Get(key)
+		loaded.keys[key] = value
+	}
+	keysInstance = loaded
+	zap.S().Infof("Loaded prod.keys from: %v", path)
+	return keysInstance, nil
+}
