@@ -29,14 +29,19 @@ type SecureFile struct {
 
 	newHeader  []byte   // replacement for bytes 0x000-0x400, or nil
 	origHeader [32]byte // SHA-256 of the source's first 0xC00 bytes
+	identity   [32]byte // see ncaIdentity
 }
 
 // Image is a fully planned XCI. Nothing is written until WriteTo.
 type Image struct {
 	Files []SecureFile
-	// Skipped lists "<nsp>: <file>" entries that are not copied (tickets,
-	// certificates, XML/images, duplicate NCAs).
+	// Skipped lists "<source>: <file>" entries that are not copied (tickets,
+	// certificates, XML/images, duplicate NCAs, NCAs of a superseded update).
 	Skipped []string
+	// Warnings are problems that did not stop the build, for example a
+	// content meta NCA that could not be read (then no superseded update is
+	// removed and both stay in the image).
+	Warnings []string
 	// Size is the exact output size (already trimmed: no 0xFF tail).
 	Size uint64
 
@@ -44,12 +49,21 @@ type Image struct {
 	root, update, normal, secure *hfsLayout
 }
 
-// Prepare reads the NSP headers, converts title-key NCA headers in memory
+// Prepare reads the source headers, converts title-key NCA headers in memory
 // and computes every header of the output XCI. sources are written into the
-// secure partition in the given order (the planner passes base, update, DLC).
+// secure partition in the given order (the planner passes base, update, DLC,
+// or an existing XCI first and then the NSPs to add to it).
+//
+// A source is an NSP, or a plain .xci whose secure-partition NCAs are passed
+// through unchanged (.xcz and .nsz are refused). NCAs with the same name in
+// several sources are written once. When two versions of the same title are
+// supplied (an XCI with update v1 plus an update v2 NSP), the older version's
+// content meta NCA and the NCAs only it references are left out; this needs
+// every .cnmt.nca to be readable with the loaded keys, otherwise both stay
+// and Image.Warnings says why.
 func Prepare(sources []string, keys KeyProvider, opts ConvertOptions) (*Image, error) {
 	if len(sources) == 0 {
-		return nil, errors.New("no source NSPs")
+		return nil, errors.New("no source files")
 	}
 	headerKey, err := key(keys, "header_key", 32)
 	if err != nil {
@@ -67,6 +81,10 @@ func Prepare(sources []string, keys KeyProvider, opts ConvertOptions) (*Image, e
 		}
 	}()
 	for _, src := range sources {
+		kind, err := kindOf(src)
+		if err != nil {
+			return nil, err
+		}
 		f, err := os.Open(src)
 		if err != nil {
 			return nil, err
@@ -79,7 +97,12 @@ func Prepare(sources []string, keys KeyProvider, opts ConvertOptions) (*Image, e
 		if !st.Mode().IsRegular() {
 			return nil, fmt.Errorf("%s: not a regular file", src)
 		}
-		entries, err := readPfs0(f, st.Size())
+		var entries []pfsEntry
+		if kind == sourceXCI {
+			entries, err = readXciSecure(f, st.Size())
+		} else {
+			entries, err = readPfs0(f, st.Size())
+		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", src, err)
 		}
@@ -114,6 +137,12 @@ func Prepare(sources []string, keys KeyProvider, opts ConvertOptions) (*Image, e
 	seen := map[string]int{}
 	hasMeta := false
 	var secure []hfsFile
+	type metaSrc struct {
+		index int
+		h     *ncaHeader
+		r     *os.File
+	}
+	var metaSrcs []metaSrc
 	for _, n := range nsps {
 		for _, e := range n.entries {
 			lower := strings.ToLower(e.Name)
@@ -138,6 +167,7 @@ func Prepare(sources []string, keys KeyProvider, opts ConvertOptions) (*Image, e
 			if h.contentSize() != uint64(e.Size) {
 				return nil, fmt.Errorf("%s: %s: NCA header size %d does not match entry size %d", n.path, e.Name, h.contentSize(), e.Size)
 			}
+			ident := ncaIdentity(h.plain)
 			newHeader, err := convertNcaHeader(h, tickets, keys, headerKey, opts)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %s: %w", n.path, e.Name, err)
@@ -148,20 +178,24 @@ func Prepare(sources []string, keys KeyProvider, opts ConvertOptions) (*Image, e
 			}
 			hf := hfsFile{Name: e.Name, Size: uint64(e.Size), HashedSize: ncaHashedSize, Hash: sha256.Sum256(final)}
 			if i, dup := seen[lower]; dup {
-				if secure[i].Size == hf.Size && im.Files[i].origHeader == sha256.Sum256(enc) {
+				// Same NCA: identical header, or the same header apart from
+				// the fields title-key conversion changes (an XCI holding
+				// the converted copy of an NSP's title-key NCA).
+				if secure[i].Size == hf.Size && (im.Files[i].origHeader == sha256.Sum256(enc) || im.Files[i].identity == ident) {
 					im.Skipped = append(im.Skipped, n.path+": "+e.Name+" (duplicate)")
 					continue
 				}
-				return nil, fmt.Errorf("%s: %q also appears in another NSP with different content", n.path, e.Name)
+				return nil, fmt.Errorf("%s: %q also appears in another source with different content", n.path, e.Name)
 			}
 			seen[lower] = len(secure)
 			secure = append(secure, hf)
 			im.Files = append(im.Files, SecureFile{
 				Name: e.Name, Source: n.path, Offset: e.Offset, Size: e.Size,
-				Converted: newHeader != nil, newHeader: newHeader, origHeader: sha256.Sum256(enc),
+				Converted: newHeader != nil, newHeader: newHeader, origHeader: sha256.Sum256(enc), identity: ident,
 			})
 			if strings.HasSuffix(lower, ".cnmt.nca") {
 				hasMeta = true
+				metaSrcs = append(metaSrcs, metaSrc{index: len(im.Files) - 1, h: h, r: n.f})
 			}
 		}
 	}
@@ -170,6 +204,35 @@ func Prepare(sources []string, keys KeyProvider, opts ConvertOptions) (*Image, e
 	}
 	if !hasMeta {
 		return nil, errors.New("the sources contain no .cnmt.nca (content meta) file")
+	}
+
+	// Drop an older version of a title when a newer one is supplied.
+	var metas []metaFile
+	readable := true
+	for _, m := range metaSrcs {
+		sf := im.Files[m.index]
+		cm, err := readContentMeta(m.h, m.r, sf.Offset, keys)
+		if err != nil {
+			im.Warnings = append(im.Warnings, fmt.Sprintf("%s: %s: cannot read content meta (%v); superseded updates are not removed", sf.Source, sf.Name, err))
+			readable = false
+			continue
+		}
+		metas = append(metas, metaFile{index: m.index, meta: cm})
+	}
+	if readable {
+		if drop := dropSuperseded(im.Files, metas); len(drop) > 0 {
+			var files []SecureFile
+			var hfs []hfsFile
+			for i, f := range im.Files {
+				if why, ok := drop[i]; ok {
+					im.Skipped = append(im.Skipped, f.Source+": "+f.Name+" ("+why+")")
+					continue
+				}
+				files = append(files, f)
+				hfs = append(hfs, secure[i])
+			}
+			im.Files, secure = files, hfs
+		}
 	}
 
 	if im.secure, err = buildHfs0(secure); err != nil {
@@ -331,10 +394,13 @@ func (im *Image) write(cw *countWriter) error {
 type Builder struct {
 	Keys    KeyProvider
 	Options ConvertOptions
+	// Warn, when set, receives Image.Warnings of each build.
+	Warn func(msg string)
 }
 
-// Build writes one XCI at output from the given NSPs. It refuses to
-// overwrite an existing file and removes its own partial output on failure.
+// Build writes one XCI at output from the given sources (NSPs and/or one or
+// more plain XCIs, see Prepare). It refuses to overwrite an existing file and
+// removes its own partial output on failure. Image warnings go to Warn.
 func (b *Builder) Build(sources []string, output string) (err error) {
 	if b == nil {
 		return errors.New("nil builder")
@@ -342,6 +408,11 @@ func (b *Builder) Build(sources []string, output string) (err error) {
 	im, err := Prepare(sources, b.Keys, b.Options)
 	if err != nil {
 		return err
+	}
+	if b.Warn != nil {
+		for _, w := range im.Warnings {
+			b.Warn(w)
+		}
 	}
 	f, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
@@ -369,4 +440,17 @@ func (b *Builder) Build(sources []string, output string) (err error) {
 		return err
 	}
 	return f.Close()
+}
+
+// ncaIdentity hashes a decrypted NCA header with the fields that title-key
+// conversion or GameCardDistribution change (distribution type, key-area
+// index, rights ID, key area) zeroed. Two copies of one NCA, one converted,
+// have the same identity; different NCAs differ in their FS header hashes.
+func ncaIdentity(plain []byte) [32]byte {
+	c := append([]byte(nil), plain...)
+	c[ncaDistributionOff] = 0
+	c[ncaKeyAreaIndexOff] = 0
+	copy(c[ncaRightsIDOff:ncaRightsIDOff+16], make([]byte, 16))
+	copy(c[ncaKeyAreaOff:ncaKeyAreaOff+4*ncaKeySlotSize], make([]byte, 4*ncaKeySlotSize))
+	return sha256.Sum256(c)
 }

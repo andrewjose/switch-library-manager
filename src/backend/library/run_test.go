@@ -225,8 +225,8 @@ func TestRunApplyFailedMergeKeepsSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// B's covered NSP is merged too here because cleanup is off.
-	if r.Summary.Failed != 2 || r.Summary.SkippedActs != 5 {
+	// Only A is merged: B's NSP is covered by B's XCI (left alone, cleanup is off).
+	if r.Summary.Failed != 1 || r.Summary.SkippedActs != 4 {
 		t.Fatalf("summary %+v", r.Summary)
 	}
 	if _, err := os.Stat(filepath.Join(root, "_to_delete")); !os.IsNotExist(err) {
@@ -248,7 +248,7 @@ func TestPreflightBlocks(t *testing.T) {
 	t.Run("no builder", func(t *testing.T) {
 		root := library(t)
 		r, _ := Run(context.Background(), Options{Folders: []string{root}, Merge: true}, Deps{Scanner: &fakeScanner{}, FreeSpace: bigFree})
-		if br := blockedReasons(r); len(br) != 7 || !strings.Contains(br[1], "keys") || !strings.Contains(br[3], "depends on blocked action 1") {
+		if br := blockedReasons(r); len(br) != 5 || !strings.Contains(br[1], "keys") || !strings.Contains(br[3], "depends on blocked action 1") {
 			t.Fatalf("%v", br)
 		}
 		if r.Options.BuilderReady {
@@ -256,10 +256,12 @@ func TestPreflightBlocks(t *testing.T) {
 		}
 	})
 	t.Run("output exists and part", func(t *testing.T) {
-		root := library(t)
-		write(t, filepath.Join(root, "A [0100000000010000][v0].xci.part"), 1)
-		write(t, filepath.Join(root, "A [0100000000010000][v0].xci"), 1)
-		r, _ := Run(context.Background(), Options{Folders: []string{root}, Merge: true}, Deps{Scanner: &fakeScanner{}, Builder: &fakeBuilder{}, FreeSpace: bigFree})
+		// The existing files are in the output folder, which is not scanned
+		// (a scanned XCI of the game would be extended instead).
+		root, out := library(t), t.TempDir()
+		write(t, filepath.Join(out, "A [0100000000010000][v0].xci.part"), 1)
+		write(t, filepath.Join(out, "A [0100000000010000][v0].xci"), 1)
+		r, _ := Run(context.Background(), Options{Folders: []string{root}, Merge: true, OutputFolder: out}, Deps{Scanner: &fakeScanner{}, Builder: &fakeBuilder{}, FreeSpace: bigFree})
 		var reasons []string
 		for _, a := range r.Actions {
 			if a.Kind == "merge" && strings.Contains(a.Output, "A [") {
@@ -296,8 +298,18 @@ func TestPreflightBlocks(t *testing.T) {
 		sc := &namedScanner{fakeScanner{}, map[string]string{"0100000000020000": "Same", "0100000000030000": "Same"}}
 		r, _ := Run(context.Background(), Options{Folders: []string{root}, Merge: true, OutputName: "{TITLE_NAME}"},
 			Deps{Scanner: sc, Builder: &fakeBuilder{}, FreeSpace: bigFree})
-		if br := blockedReasons(r); len(br) != 2 || !strings.Contains(br[2], "same output file as action 1") {
-			t.Fatalf("%v", br)
+		// The planner gives colliding names a " (2)" suffix.
+		if br := blockedReasons(r); len(br) != 0 || filepath.Base(r.Actions[0].Output) != "Same.xci" || filepath.Base(r.Actions[1].Output) != "Same (2).xci" {
+			t.Fatalf("%v %+v", br, r.Actions)
+		}
+		// Preflight still blocks a duplicate output it is given.
+		dup := []ActionReport{
+			{ID: 1, Kind: "merge", Sources: []string{filepath.Join(root, "B [0100000000020000][v0].nsp")}, Output: filepath.Join(root, "x.xci")},
+			{ID: 2, Kind: "merge", Sources: []string{filepath.Join(root, "C [0100000000030000][v0].nsp")}, Output: filepath.Join(root, "x.xci")},
+		}
+		preflight(dup, Options{}, Deps{Builder: &fakeBuilder{}, FreeSpace: bigFree, SameVolume: SameVolume})
+		if dup[1].Status != StatusBlocked || !strings.Contains(dup[1].BlockedReason, "same output file as action 1") {
+			t.Fatalf("%+v", dup[1])
 		}
 	})
 	t.Run("missing output folder and space", func(t *testing.T) {

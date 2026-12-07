@@ -157,6 +157,8 @@ func TestPlanCoverageVariants(t *testing.T) {
 		want  string
 		// skippedHas maps a base name to a substring of its skip reason.
 		skippedHas map[string]string
+		// replacedBy names the XCI a merge replaces (trashed after it).
+		replacedBy string
 	}{
 		{
 			name:  "a: base and update NSPs, no XCI -> merge",
@@ -164,18 +166,18 @@ func TestPlanCoverageVariants(t *testing.T) {
 			want:  "merge base.nsp,update.nsp -> base.xci; trash base.nsp; trash update.nsp; ",
 		},
 		{
-			name: "b: XCI has base+update, DLC NSP is kept",
+			name: "b: XCI has base+update, DLC NSP is added to a new XCI",
 			files: []file{{"base.nsp", []any{tBase, 0}}, {"update.nsp", []any{tUpd, 65536}}, {"dlc.nsp", []any{tDLC, 0}},
 				{"game.xci", []any{tBase, 0, tUpd, 65536}}},
-			want:       "trash base.nsp; trash update.nsp; ",
-			skippedHas: map[string]string{"dlc.nsp": "adding an update or DLC to an existing XCI is not supported"},
+			want:       "merge game.xci,dlc.nsp -> game (2).xci; trash base.nsp; trash dlc.nsp; trash game.xci; trash update.nsp; ",
+			replacedBy: "game.xci",
 		},
 		{
-			name: "c: XCI has an older update than the NSP",
+			name: "c: XCI has an older update than the NSP, update is added to a new XCI",
 			files: []file{{"base.nsp", []any{tBase, 0}}, {"update.nsp", []any{tUpd, 131072}},
 				{"game.xci", []any{tBase, 0, tUpd, 65536}}},
-			want:       "trash base.nsp; ",
-			skippedHas: map[string]string{"update.nsp": "older version"},
+			want:       "merge game.xci,update.nsp -> game (2).xci; trash base.nsp; trash game.xci; trash update.nsp; ",
+			replacedBy: "game.xci",
 		},
 		{
 			name: "d: tagged and untagged copies of the base, no XCI",
@@ -213,10 +215,21 @@ func TestPlanCoverageVariants(t *testing.T) {
 			if len(skipped) != len(tc.skippedHas) {
 				t.Errorf("skipped %v, want %v", skipped, tc.skippedHas)
 			}
+			mergeID := 0
+			for _, a := range r.Actions {
+				if a.Kind == "merge" {
+					mergeID = a.ID
+				}
+			}
 			for _, a := range r.Actions {
 				for _, p := range a.Sources {
-					if a.Kind == "trash" && (filepath.Base(p) == "dlc.nsp" || filepath.Ext(p) == ".xci") {
-						t.Errorf("trashes %s", p)
+					if a.Kind != "trash" || (filepath.Base(p) != "dlc.nsp" && filepath.Ext(p) != ".xci") {
+						continue
+					}
+					// Only the sources of a merge (the replaced XCI, added
+					// NSPs) may go, and only after that merge.
+					if tc.replacedBy == "" || a.After != mergeID {
+						t.Errorf("trashes %s (after %d)", p, a.After)
 					}
 				}
 			}

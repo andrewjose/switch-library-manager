@@ -170,8 +170,10 @@ func Run(ctx context.Context, opts Options, deps Deps) (*Report, error) {
 		ar := actionReport(a)
 		switch a.Kind {
 		case pipeline.ActionMerge:
+			// Estimate: the sources' sizes. An existing XCI source counts
+			// without its trimmable padding (the builder copies only its NCAs).
 			for _, s := range a.Sources {
-				ar.Bytes += sizes[s]
+				ar.Bytes += sizes[s] - trims[s]
 			}
 		case pipeline.ActionTrim:
 			ar.Bytes = trims[a.Sources[0]]

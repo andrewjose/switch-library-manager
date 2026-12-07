@@ -7,6 +7,7 @@ package pipeline
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -72,8 +73,10 @@ type Options struct {
 	Merge   bool // merge NSP sets into XCIs (and trash the source NSPs afterwards)
 	Cleanup bool // trash duplicates, superseded updates and NSPs already covered by an XCI
 	Trim    bool // trim untrimmed XCIs
-	// OutputName returns the XCI path for a game given its base NSP path.
-	// Defaults to the base file with an .xci extension.
+	// OutputName returns the XCI path for a game given its base NSP path (or,
+	// when NSPs are added to an existing XCI, that XCI's path). Defaults to
+	// the base file with an .xci extension. A name that is already taken by a
+	// scanned file or another merge gets a " (2)", " (3)", ... suffix.
 	OutputName func(basePath string) string
 }
 
@@ -168,14 +171,7 @@ func Make(files []File, opts Options) Plan {
 	if opts.Cleanup {
 		// 1. NSPs wholly covered by an XCI (same title ID at an equal or higher version).
 		for _, n := range nsps {
-			covered := true
-			for _, c := range n.Contents {
-				if v, ok := inXCI[normID(c.TitleID)]; !ok || v < c.Version {
-					covered = false
-					break
-				}
-			}
-			if covered {
+			if coveredBy(n, inXCI) {
 				trashed[n.Path] = "already included in an XCI at the same or a newer version"
 			}
 		}
@@ -221,6 +217,46 @@ func Make(files []File, opts Options) Plan {
 
 	// Merge stage over NSPs that survive cleanup.
 	merged := map[string]int{} // source path -> merge action ID
+	type replacement struct {
+		id  int
+		out string
+	}
+	replaced := map[string]replacement{} // existing XCI path -> merge that replaces it
+	taken := map[string]bool{}           // output names in use (scanned files, planned outputs)
+	for _, f := range files {
+		taken[strings.ToLower(f.Path)] = true
+	}
+	outputFor := func(src string) string {
+		out := strings.TrimSuffix(src, filepath.Ext(src)) + ".xci"
+		if opts.OutputName != nil {
+			out = opts.OutputName(src)
+		}
+		return uniqueOutput(out, taken)
+	}
+	// newest picks, per title ID, the file with the highest version and
+	// returns the distinct files sorted by path.
+	newest := func(fs []File) []string {
+		pick := map[string]File{}
+		pickVer := map[string]uint32{}
+		for _, n := range fs {
+			for _, c := range n.Contents {
+				id := normID(c.TitleID)
+				if v, ok := pickVer[id]; !ok || c.Version > v {
+					pickVer[id], pick[id] = c.Version, n
+				}
+			}
+		}
+		var srcs []string
+		seen := map[string]bool{}
+		for _, f := range pick {
+			if !seen[f.Path] {
+				seen[f.Path] = true
+				srcs = append(srcs, f.Path)
+			}
+		}
+		sort.Strings(srcs)
+		return srcs
+	}
 	if opts.Merge {
 		type group struct {
 			base string
@@ -254,60 +290,75 @@ func Make(files []File, opts Options) Plan {
 			g.nsps = append(g.nsps, n)
 		}
 		sort.Strings(order)
+		extend := map[string][]File{} // existing XCI path -> NSPs to add to it
+		var extendOrder []string
 		for _, b := range order {
 			g := groups[b]
-			// Per title ID keep the file with the highest version.
-			pick := map[string]File{}
-			pickVer := map[string]uint32{}
+			if x, ok := baseXCI[b]; ok {
+				// The game is already an XCI. NSPs it does not cover (a DLC it
+				// lacks, a newer update) are added to it: a new XCI is built
+				// from the XCI plus those NSPs. NSPs it covers are left to the
+				// cleanup stage.
+				var add []File
+				for _, n := range g.nsps {
+					if !coveredBy(n, inXCI) {
+						add = append(add, n)
+					}
+				}
+				if len(add) == 0 {
+					continue
+				}
+				if !strings.EqualFold(filepath.Ext(x), ".xci") {
+					for _, n := range add {
+						skip(n.Path, "not in the game's XCI "+filepath.Base(x)+", which is compressed (XCZ); decompress it to XCI to add this NSP, so this NSP is kept")
+					}
+					continue
+				}
+				if _, ok := extend[x]; !ok {
+					extendOrder = append(extendOrder, x)
+				}
+				extend[x] = append(extend[x], add...)
+				continue
+			}
 			var basePath string
 			for _, n := range g.nsps {
 				for _, c := range n.Contents {
-					id := normID(c.TitleID)
-					if v, ok := pickVer[id]; !ok || c.Version > v {
-						pickVer[id], pick[id] = c.Version, n
-					}
 					if strings.EqualFold(c.Type, "BASE") && (basePath == "" || n.Path < basePath) {
 						basePath = n.Path
 					}
 				}
 			}
 			if basePath == "" {
-				reason := "base game NSP missing; cannot build an XCI for " + b
-				if x, ok := baseXCI[b]; ok {
-					// The game is already an XCI that lacks this content (or
-					// holds an older version). The builder only takes NSPs, so
-					// it cannot add to that XCI; keep the NSP.
-					reason = "not in the game's XCI " + filepath.Base(x) + " (or the XCI has an older version); adding an update or DLC to an existing XCI is not supported, so this NSP is kept"
-				}
 				for _, n := range g.nsps {
-					skip(n.Path, reason)
+					skip(n.Path, "base game NSP missing; cannot build an XCI for "+b)
 				}
 				continue
 			}
-			var srcs []string
-			seen := map[string]bool{}
-			for _, f := range pick {
-				if !seen[f.Path] {
-					seen[f.Path] = true
-					srcs = append(srcs, f.Path)
-				}
-			}
-			sort.Strings(srcs)
-			out := strings.TrimSuffix(basePath, filepath.Ext(basePath)) + ".xci"
-			if opts.OutputName != nil {
-				out = opts.OutputName(basePath)
-			}
-			id := add(Action{Kind: ActionMerge, Sources: srcs, Output: out,
+			id := add(Action{Kind: ActionMerge, Sources: newest(g.nsps), Output: outputFor(basePath),
 				Reason: "merge base, latest update and DLC into one XCI"})
 			for _, n := range g.nsps {
 				merged[n.Path] = id
 			}
+		}
+		sort.Strings(extendOrder)
+		for _, x := range extendOrder {
+			adds := extend[x]
+			out := outputFor(x)
+			id := add(Action{Kind: ActionMerge, Sources: append([]string{x}, newest(adds)...), Output: out,
+				Reason: "add the update/DLC NSPs to the existing XCI " + filepath.Base(x) + " (written as a new XCI; the old one goes to the trash folder afterwards)"})
+			for _, n := range adds {
+				merged[n.Path] = id
+			}
+			replaced[x] = replacement{id, out}
 		}
 	}
 
 	// Trim stage.
 	if opts.Trim {
 		for _, x := range xcis {
+			if _, gone := replaced[x.Path]; gone {
+				continue // replaced by a merge; the old file goes to the trash
+			}
 			if x.TrimSavings > 0 {
 				add(Action{Kind: ActionTrim, Sources: []string{x.Path},
 					Reason: fmt.Sprintf("trim %d bytes of padding", x.TrimSavings)})
@@ -315,8 +366,9 @@ func Make(files []File, opts Options) Plan {
 		}
 	}
 
-	// Trash actions come last. Source NSPs of a merge wait for that merge.
-	paths := make([]string, 0, len(trashed)+len(merged))
+	// Trash actions come last. Source NSPs of a merge and an XCI that a merge
+	// replaces wait for that merge.
+	paths := make([]string, 0, len(trashed)+len(merged)+len(replaced))
 	for p := range trashed {
 		paths = append(paths, p)
 	}
@@ -325,10 +377,16 @@ func Make(files []File, opts Options) Plan {
 			paths = append(paths, p)
 		}
 	}
+	for p := range replaced {
+		paths = append(paths, p)
+	}
 	sort.Strings(paths)
 	for _, p := range paths {
 		a := Action{Kind: ActionTrash, Sources: []string{p}}
-		if r, ok := trashed[p]; ok {
+		if r, ok := replaced[p]; ok {
+			a.Reason = "replaced by the new XCI " + filepath.Base(r.out) + " (old XCI plus the added update/DLC)"
+			a.After = r.id
+		} else if r, ok := trashed[p]; ok {
 			a.Reason = r
 		} else {
 			a.Reason = "source of a merged XCI"
@@ -337,4 +395,35 @@ func Make(files []File, opts Options) Plan {
 		add(a)
 	}
 	return plan
+}
+
+// coveredBy reports whether every title of n is in an XCI at an equal or
+// higher version.
+func coveredBy(n File, inXCI map[string]uint32) bool {
+	for _, c := range n.Contents {
+		if v, ok := inXCI[normID(c.TitleID)]; !ok || v < c.Version {
+			return false
+		}
+	}
+	return true
+}
+
+var numberSuffix = regexp.MustCompile(` \(\d+\)$`)
+
+// uniqueOutput returns out, or out with a " (N)" suffix, so the name is not
+// in taken (case-insensitive, as on Windows), and records it.
+func uniqueOutput(out string, taken map[string]bool) string {
+	if !taken[strings.ToLower(out)] {
+		taken[strings.ToLower(out)] = true
+		return out
+	}
+	ext := filepath.Ext(out)
+	stem := numberSuffix.ReplaceAllString(strings.TrimSuffix(out, ext), "")
+	for i := 2; ; i++ {
+		c := fmt.Sprintf("%s (%d)%s", stem, i, ext)
+		if !taken[strings.ToLower(c)] {
+			taken[strings.ToLower(c)] = true
+			return c
+		}
+	}
 }

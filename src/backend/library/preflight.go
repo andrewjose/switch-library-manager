@@ -42,8 +42,11 @@ func preflight(actions []ActionReport, opts Options, deps Deps) []SpaceCheck {
 				block(a, "no XCI builder: keys (prod.keys) were not loaded")
 			}
 			for _, s := range a.Sources {
-				if strings.EqualFold(filepath.Ext(s), ".nsz") {
+				switch strings.ToLower(filepath.Ext(s)) {
+				case ".nsz":
 					block(a, "NSZ sources must be decompressed to NSP first: "+filepath.Base(s))
+				case ".xcz":
+					block(a, "XCZ sources must be decompressed to XCI first: "+filepath.Base(s))
 				}
 				if err := regularFile(s); err != nil {
 					block(a, err.Error())

@@ -35,6 +35,11 @@ type Info struct {
 	// by ValidDataEndAddress and the real end of the HFS0 partitions.
 	TrimmedSize int64
 	Partitions  []Hfs0Entry
+	// RootOffset is the absolute file offset of the root HFS0 and
+	// RootHeaderSize its header length; partition data starts at
+	// RootOffset + RootHeaderSize + Partitions[i].Offset.
+	RootOffset     int64
+	RootHeaderSize int64
 }
 
 // Savings is the number of bytes trimming would remove.
@@ -78,6 +83,8 @@ func Inspect(r io.ReaderAt, size int64) (*Info, error) {
 		return nil, fmt.Errorf("read XCI root partition: %w", err)
 	}
 	info.Partitions = root.Entries
+	info.RootOffset = base + int64(rootAddr)
+	info.RootHeaderSize = int64(root.HeaderSize)
 
 	fsEnd, err := root.DataEnd()
 	if err != nil {
@@ -105,6 +112,21 @@ func Inspect(r io.ReaderAt, size int64) (*Info, error) {
 	}
 	info.TrimmedSize = trimmed
 	return info, nil
+}
+
+// PartitionOffset returns the absolute file offset of the named root
+// partition (for example "secure") and its size.
+func (i *Info) PartitionOffset(name string) (offset int64, size uint64, err error) {
+	for _, p := range i.Partitions {
+		if p.Name != name {
+			continue
+		}
+		if p.Offset > math.MaxInt64-uint64(i.RootOffset+i.RootHeaderSize) {
+			return 0, 0, fmt.Errorf("XCI %s partition offset overflows", name)
+		}
+		return i.RootOffset + i.RootHeaderSize + int64(p.Offset), p.Size, nil
+	}
+	return 0, 0, fmt.Errorf("XCI has no %s partition", name)
 }
 
 func detectBase(r io.ReaderAt, size int64) (int64, error) {
