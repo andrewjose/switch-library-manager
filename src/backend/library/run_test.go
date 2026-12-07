@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -359,8 +360,8 @@ func TestPreflightBlocks(t *testing.T) {
 		}
 	})
 	t.Run("apply probes writability", func(t *testing.T) {
-		if os.Geteuid() == 0 {
-			t.Skip("root ignores permissions")
+		if os.Geteuid() == 0 || runtime.GOOS == "windows" {
+			t.Skip("root and Windows ignore directory permission bits")
 		}
 		root := library(t)
 		out := filepath.Join(root, "ro")
