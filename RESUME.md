@@ -1,12 +1,12 @@
 # Switch Library Manager fork (library pipeline) - RESUME
-_Last updated 2026-12-06 by Claude Code (builder session)._
+_Last updated 2026-12-06 18:25 PT by Claude chat (reviewed builder)._
 
 ## STATE
-- Version / status: Active, early. Branch `feature/library-pipeline`: pushed up to 5697ad2; local commits after that (XCI builder) are NOT pushed yet. No release, no exe yet.
-- Waiting on Andrew: nothing blocking. Optional: run `npm test` on a Go 1.27 machine (see HOW TO RESUME) so the new code is compiled in the real module.
+- Version / status: Active, early. Branch `feature/library-pipeline`: pushed including the XCI builder (reviewed 2026-12-06 18:25). No release, no exe yet.
+- Waiting on Andrew: (1) run `go test ./backend/xcibuild/...` on Windows (the three older packages already passed on Go 1.27.4); (2) later, a real-file check on COPIES (queue item 5). Optional: full `npm test`.
 - In progress (exact step): none running. Last finished step: native NSP -> XCI builder `src/backend/xcibuild` written and tested with synthetic fixtures only (scratch module, Go 1.24). NOTHING was tested with real keys, real NSPs, an emulator or a console.
 - Queue:
-  1. Build + run the repo's own tests on a Go 1.27 machine (never done; cloud workspace could not download Go 1.27 or modules, and the PC's device shell has no Go or Go network).
+  1. Real-module compile of xcibuild: older packages passed `go test` on Go 1.27.4 Windows (Andrew, 18:09); xcibuild not yet run there. Full `npm test` still optional.
   2. Scan adapter: `db.LocalSwitchFilesDB` -> `pipeline.File` (keep `Skipped` diagnostics).
   3. Console mode: `--plan` (default dry run) / `--apply`; stages unpack -> rescan -> plan -> execute -> rescan; preflight all destinations first (`src/backend/process/AGENTS.md`).
   4. Settings section for the pipeline (+ docs/settings.md).
@@ -35,6 +35,8 @@ _Last updated 2026-12-06 by Claude Code (builder session)._
 - Tracker rule: update `E:\Projects\_PROJECT-TRACKER.md` + online sheet before any handoff.
 
 ## PROGRESS LOG
+- 2026-12-06 18:25: reviewed the builder agent's work: re-ran gofmt/vet/`go test -race -cover` in the scratch module, all pass (xcibuild 92.7%); fixed commit trailers; pushed.
+- 2026-12-06 18:09: Andrew cloned the branch to E:\Projects\Switch Library Manager\repo and ran `go test ./backend/xcitool/... ./backend/archiveunpack/... ./backend/pipeline/...` with Go 1.27.4 (Windows): all ok. Git, Go, Node installed via winget.
 - 2026-12-06 (builder session): tests done: synthetic round trip (xcitool.Inspect/ReadHfs0, all HFS0 + card hashes, byte-identical copies, converted NCAs decrypt via key area), title-key inverse, malformed/truncated input, no overwrite, pipeline.Execute integration; xcibuild 92.7% coverage (commit 3e304dd). Docs updated.
 - 2026-12-06 (builder session): xcibuild code written: HFS0 writer, card header, NCA title-key conversion, Builder (commit 952bc4b).
 - 2026-12-06 (builder session): research done, docs/xci-builder-research.md (hacbuild MIT + hactool ISC as references, NSC_Builder/NUT rejected as GPL-derived; implementation from SwitchBrew spec).
@@ -54,6 +56,4 @@ _Last updated 2026-12-06 by Claude Code (builder session)._
 ## CLAUDE-ONLY ITEMS
 - Online sheet (https://claude.ai/artifact/XgRuxDoLEkJsAfeDExdBr4) row for this project; Claude project doc `claude/project-tracker.md`. If a session could not reach them, it leaves a `FOR CLAUDE / ANDREW:` block here.
 
-FOR CLAUDE / ANDREW (builder session, 2026-12-06, cloud only, could not reach E:\ or the online sheet): tracker row "Switch Library Manager" -> next step: "real-file check of NSP->XCI builder (copies only), then push feature/library-pipeline"; Change log line: "2026-12-06 native NSP->XCI builder (xcibuild) written, synthetic tests only, not pushed". Copy this RESUME.md to E:\Projects\Switch Library Manager\RESUME.md.
-
-Earlier: nothing to apply from the 2026-12-06 session. Local tracker, online sheet row and this file are all updated. (Claude project doc `claude/project-tracker.md` was not reachable from that session; mirror the new tracker row there if it is kept.)
+FOR CLAUDE / ANDREW: nothing to apply. The builder session's tracker text was applied by the Claude chat at 18:25 PT (local tracker, online sheet row 54). The Claude project doc `claude/project-tracker.md` was not reachable; mirror the row there if it is kept.
