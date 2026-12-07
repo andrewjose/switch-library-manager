@@ -59,8 +59,13 @@ func TestList7z(t *testing.T) {
 }
 
 func TestListErrors(t *testing.T) {
-	if _, err := List(filepath.Join("testdata", "enc.7z")); !errors.Is(err, ErrEncrypted) {
-		t.Errorf("enc.7z: %v", err)
+	// enc.7z encrypts only the file contents, so its names and sizes are
+	// readable; the password is needed at extraction (Unpack reports it).
+	if es, err := List(filepath.Join("testdata", "enc.7z")); err != nil || len(es) == 0 {
+		t.Errorf("enc.7z: %v %v", es, err)
+	}
+	if _, err := List(filepath.Join("testdata", "encheader.7z")); !errors.Is(err, ErrEncrypted) {
+		t.Errorf("encheader.7z: %v", err)
 	}
 	if _, err := List("x.part2.rar"); !errors.Is(err, ErrMultiVolume) {
 		t.Errorf("part2: %v", err)
