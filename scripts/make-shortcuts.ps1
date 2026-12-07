@@ -40,5 +40,12 @@ $plan.Arguments = '-NoExit -Command "& ''' + $exe + ''' -m console --plan"'
 $plan.WorkingDirectory = Split-Path -Parent $exe
 $plan.Save()
 
+# Command-line helper: asks plan/extract/apply and a folder, offers to extract archives before planning.
+$cli = $shell.CreateShortcut((Join-Path $desktop 'SLM Library CLI.lnk'))
+$cli.TargetPath = 'powershell.exe'
+$cli.Arguments = '-NoExit -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'slm.ps1') + '"'
+$cli.WorkingDirectory = $repo
+$cli.Save()
+
 Write-Host "Created shortcuts on $desktop"
 Write-Host "Exe: $exe"

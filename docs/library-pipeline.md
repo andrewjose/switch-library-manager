@@ -123,3 +123,8 @@ Every apply run (console `--apply` or the GUI Apply button) writes a log set to
 Plans change nothing and are not logged. The console prints `Run log saved:
 <path>`; the GUI adds the path to the run's warnings.
 
+
+
+## Command-line helper (scripts/slm.ps1)
+
+`scripts\slm.ps1 plan|extract|apply <folder> [-Only "Game"] [-Keys path]` (or run it with no arguments, or use the "SLM Library CLI" desktop shortcut from make-shortcuts.ps1). `plan` and `apply` first list any .zip/.rar/.7z archives and ask whether to extract them before planning (extract = `--apply -merge=false -cleanup=false -trim=false`, i.e. unpack only; archives go to `_to_delete`). Output is saved under `src\build\bin\console-output`. Close the GUI first (database lock). Syntax check: `[void][System.Management.Automation.Language.Parser]::ParseFile("<path>\slm.ps1",[ref]$null,[ref]$e)`.
