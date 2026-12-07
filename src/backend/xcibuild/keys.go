@@ -3,8 +3,8 @@
 //
 // The package depends only on the Go standard library. It is implemented from
 // the SwitchBrew format documentation (XCI, NCA, Ticket pages); layout choices
-// where the documentation is silent follow hacbuild (MIT). See
-// docs/xci-builder-research.md and THIRD_PARTY_NOTICES.md.
+// where the documentation is silent follow hacbuild (MIT, used as a reference
+// only; no code copied). See docs/xci-builder-research.md.
 package xcibuild
 
 import (
