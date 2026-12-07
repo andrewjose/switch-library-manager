@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 import {
     PIPELINE_DEFAULTS, buildsText, defaultRunOptions, formatBytes, hasWork, peanutsBadgeHtml, peanutsExportText,
-    peanutsFlagFor, peanutsTooltip, peanutsView, pipelineSettings, planSummary, resultsView, trashFolders
+    peanutsFlagFor, peanutsTooltip, peanutsView, pipelineSettings, planSummary, resultsView, trashFolders, unpackableArchives
 } from "../frontend/library_pipeline.js";
 
 const fixtures = JSON.parse(await readFile(new URL("./ui/pipeline_fixtures.json", import.meta.url), "utf8"));
@@ -112,4 +112,20 @@ test("pipeline templates render plan results with escaped paths", async () => {
     assert.match(withFlags, /Fern Fables/);
     const without = libraryTemplate.render({...data, peanuts: peanutsView(null)});
     assert.doesNotMatch(without, /Peanuts/);
+});
+
+test("archives already in the library are not counted as work", () => {
+    const report = {
+        actions: [],
+        archives: [
+            { path: "/a/dup.zip", status: "skipped", reason: "already in the library" },
+            { path: "/a/new.zip", status: "planned" }
+        ]
+    };
+    assert.deepEqual(unpackableArchives(report).map(a => a.path), ["/a/new.zip"]);
+    assert.equal(hasWork(report), true);
+    assert.match(planSummary(report, "_to_delete"), /^1 archive unpacked first/);
+    const onlySkipped = { actions: [], archives: [report.archives[0]] };
+    assert.equal(hasWork(onlySkipped), false);
+    assert.equal(unpackableArchives(null).length, 0);
 });

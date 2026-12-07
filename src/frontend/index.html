@@ -766,7 +766,7 @@
           <thead><tr><th scope="col">Archive</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead>
           <tbody>
             {{for view.archives}}
-            <tr><td><code>{{>path}}</code></td><td>{{>status}}</td><td>{{if extracted && extracted.length}}{{:extracted.length}} file(s) extracted. {{/if}}{{if trashed_to}}Moved to <code>{{>trashed_to}}</code>. {{/if}}{{>error}}</td></tr>
+            <tr><td><code>{{>path}}</code></td><td>{{>status}}</td><td>{{if extracted && extracted.length}}{{:extracted.length}} file(s) extracted. {{/if}}{{if trashed_to}}Moved to <code>{{>trashed_to}}</code>. {{/if}}{{>reason}}{{>error}}</td></tr>
             {{/for}}
           </tbody>
         </table>

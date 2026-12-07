@@ -58,7 +58,7 @@ func BuilderKeys(keysPath string, appKeys xcibuild.HexKeySource) (xcibuild.KeyPr
 // available. Without keys the builder stays nil (merges are then blocked) and
 // the returned note says why; the note is "" otherwise. appKeys may be nil.
 func NewDeps(scanner Scanner, merge bool, keysPath string, appKeys xcibuild.HexKeySource) (Deps, string) {
-	deps := Deps{Scanner: scanner, Inspect: InspectXCI, Unpack: UnpackArchive}
+	deps := Deps{Scanner: scanner, Inspect: InspectXCI, Unpack: UnpackArchive, ListArchive: ListArchive}
 	if !merge {
 		return deps, ""
 	}

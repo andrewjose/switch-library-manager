@@ -58,6 +58,10 @@ type Deps struct {
 	// Unpack extracts the Switch files of one archive into destDir and
 	// returns the written paths. Nil disables the unpack stage.
 	Unpack func(archive, destDir string) ([]string, error)
+	// ListArchive reads the Switch files (name, size) an archive holds
+	// without extracting. When set, an archive whose files all already
+	// exist in the library under the same name and size is skipped.
+	ListArchive func(archive string) ([]ArchiveEntry, error)
 	// FreeSpace and SameVolume default to the platform functions.
 	FreeSpace  func(dir string) (uint64, error)
 	SameVolume func(a, b string) bool
@@ -127,8 +131,25 @@ func Run(ctx context.Context, opts Options, deps Deps) (*Report, error) {
 		progress("unpack", 0, 0, "looking for archives")
 		archives, errs := FindArchives(folders, opts.Recursive, func(p string) bool { return InTrash(p, folders, opts.TrashFolder) })
 		r.Warnings = append(r.Warnings, errs...)
+		var known map[string]bool
+		if deps.ListArchive != nil && len(archives) > 0 {
+			progress("unpack", 0, len(archives), "checking archives against the library")
+			known = indexSwitchFiles(folders, opts.Recursive, func(p string) bool { return InTrash(p, folders, opts.TrashFolder) })
+		}
+		pending := 0
 		for i, a := range archives {
 			ar := ArchiveReport{Path: a, Status: StatusPlanned}
+			if known != nil {
+				// Errors (encrypted, multi-volume, unreadable) fall through
+				// so the unpack stage reports them as before.
+				if entries, err := deps.ListArchive(a); err == nil && archiveCovered(entries, known) {
+					ar.Status = StatusSkipped
+					ar.Reason = fmt.Sprintf("already in the library (%d file(s) with the same name and size); not unpacked", len(entries))
+					r.Archives = append(r.Archives, ar)
+					continue
+				}
+			}
+			pending++
 			if opts.Apply {
 				if err := ctx.Err(); err != nil {
 					ar.Status, ar.Error = StatusSkipped, err.Error()
@@ -140,8 +161,8 @@ func Run(ctx context.Context, opts Options, deps Deps) (*Report, error) {
 			}
 			r.Archives = append(r.Archives, ar)
 		}
-		if !opts.Apply && len(archives) > 0 {
-			r.Warnings = append(r.Warnings, fmt.Sprintf("%d archive(s) will be unpacked first by --apply; their contents are not in this plan", len(archives)))
+		if !opts.Apply && pending > 0 {
+			r.Warnings = append(r.Warnings, fmt.Sprintf("%d archive(s) will be unpacked first by --apply; their contents are not in this plan", pending))
 		}
 	}
 

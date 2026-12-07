@@ -42,6 +42,9 @@ func WriteText(w io.Writer, r *Report, o TextOptions) error {
 			if a.TrashedTo != "" {
 				p.f(", archive moved to %s", a.TrashedTo)
 			}
+			if a.Reason != "" {
+				p.f(" (%s)", a.Reason)
+			}
 			if a.Error != "" {
 				p.f(" (%s)", a.Error)
 			}

@@ -65,6 +65,8 @@ type ArchiveReport struct {
 	// TrashedTo is set when cleanup moved the unpacked archive to _to_delete.
 	TrashedTo string `json:"trashed_to,omitempty"`
 	Error     string `json:"error,omitempty"`
+	// Reason explains a skip (the files are already in the library).
+	Reason string `json:"reason,omitempty"`
 }
 
 // ActionReport is one planned pipeline action and what happened to it.

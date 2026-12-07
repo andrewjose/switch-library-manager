@@ -31,3 +31,16 @@ func UnpackArchive(archive, destDir string) ([]string, error) {
 	res, err := archiveunpack.Unpack(archive, destDir)
 	return res.Extracted, err
 }
+
+// ListArchive is the default archive lister (archiveunpack.List).
+func ListArchive(archive string) ([]ArchiveEntry, error) {
+	entries, err := archiveunpack.List(archive)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ArchiveEntry, len(entries))
+	for i, e := range entries {
+		out[i] = ArchiveEntry{Name: e.Name, Size: e.Size}
+	}
+	return out, nil
+}

@@ -125,13 +125,18 @@ export function plural(count, one, many) {
     return count + " " + (count === 1 ? one : many);
 }
 
+// Archives an apply would unpack (skipped ones are already in the library).
+export function unpackableArchives(report) {
+    return (report && report.archives || []).filter(archive => archive.status !== "skipped");
+}
+
 // The plan summary shown in the confirmation dialog.
 export function planSummary(report, trashFolder) {
     const actions = runnableActions(report);
     const count = kind => actions.filter(action => action.kind === kind).length;
     const moved = actions.filter(action => action.kind === "trash")
         .reduce((total, action) => total + (action.sources || []).length, 0);
-    const archives = (report && report.archives || []).length;
+    const archives = unpackableArchives(report).length;
     const blocked = (report && report.actions || []).length - actions.length;
     const lines = [
         plural(count("merge"), "merge", "merges") + " into XCI (about " + formatBytes(report?.summary?.bytes_to_write) + " to write)",
@@ -147,7 +152,7 @@ export function planSummary(report, trashFolder) {
 
 // Whether an apply would do anything.
 export function hasWork(report) {
-    return runnableActions(report).length > 0 || (report && report.archives || []).length > 0;
+    return runnableActions(report).length > 0 || unpackableArchives(report).length > 0;
 }
 
 // Unique trash folders the report moves files to.

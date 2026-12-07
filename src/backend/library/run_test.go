@@ -581,3 +581,72 @@ func TestWriteTextHidesMissingListByDefault(t *testing.T) {
 		t.Fatalf("%s", buf.String())
 	}
 }
+
+func TestRunSkipsArchivesAlreadyInLibrary(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "dup.zip"), 5)
+	write(t, filepath.Join(root, "new.zip"), 5)
+	write(t, filepath.Join(root, "enc.zip"), 5)
+	write(t, filepath.Join(root, "XCI", "Game.xci"), 40)
+	write(t, filepath.Join(root, "other", "Game DLC.nsp"), 7)
+	unpackCalls := map[string]int{}
+	unpack := func(archive, dest string) ([]string, error) {
+		unpackCalls[filepath.Base(archive)]++
+		return nil, nil
+	}
+	list := func(archive string) ([]ArchiveEntry, error) {
+		switch filepath.Base(archive) {
+		case "dup.zip":
+			return []ArchiveEntry{{Name: "game.XCI", Size: 40}, {Name: "Game DLC.nsp", Size: 7}}, nil
+		case "new.zip":
+			return []ArchiveEntry{{Name: "Game.xci", Size: 40}, {Name: "Game Update.nsp", Size: 9}}, nil
+		}
+		return nil, errors.New("password protected")
+	}
+	deps := Deps{Scanner: &fakeScanner{}, Unpack: unpack, ListArchive: list}
+
+	r, err := Run(context.Background(), Options{Folders: []string{root}, Recursive: true, Unpack: true}, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := map[string]ArchiveReport{}
+	for _, a := range r.Archives {
+		status[filepath.Base(a.Path)] = a
+	}
+	if a := status["dup.zip"]; a.Status != StatusSkipped || a.Reason == "" {
+		t.Errorf("dup.zip: %+v", a)
+	}
+	if status["new.zip"].Status != StatusPlanned || status["enc.zip"].Status != StatusPlanned {
+		t.Errorf("new/enc must stay planned: %+v", r.Archives)
+	}
+	warned := false
+	for _, w := range r.Warnings {
+		if strings.Contains(w, "2 archive(s) will be unpacked") {
+			warned = true
+		}
+	}
+	if !warned {
+		t.Errorf("warning should count only archives that will unpack: %v", r.Warnings)
+	}
+
+	r, err = Run(context.Background(), Options{Folders: []string{root}, Recursive: true, Apply: true, Unpack: true, Cleanup: true}, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unpackCalls["dup.zip"] != 0 || unpackCalls["new.zip"] != 1 || unpackCalls["enc.zip"] != 1 {
+		t.Errorf("unpack calls %v", unpackCalls)
+	}
+	if _, err := os.Stat(filepath.Join(root, "dup.zip")); err != nil {
+		t.Error("a skipped archive must be left where it is")
+	}
+
+	// Without ListArchive nothing is skipped.
+	deps.ListArchive = nil
+	unpackCalls = map[string]int{}
+	if _, err := Run(context.Background(), Options{Folders: []string{root}, Recursive: true, Apply: true, Unpack: true}, deps); err != nil {
+		t.Fatal(err)
+	}
+	if unpackCalls["dup.zip"] != 1 {
+		t.Errorf("without a lister dup.zip should unpack: %v", unpackCalls)
+	}
+}
