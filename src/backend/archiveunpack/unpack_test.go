@@ -90,10 +90,7 @@ func TestUnpackDuplicateNamesAbortBeforeWriting(t *testing.T) {
 }
 
 func TestUnsupportedAndIsArchive(t *testing.T) {
-	if _, err := Unpack("x.rar", t.TempDir()); !errors.Is(err, ErrUnsupportedFormat) {
-		t.Fatalf("got %v", err)
-	}
-	if _, err := Unpack("x.7z", t.TempDir()); !errors.Is(err, ErrUnsupportedFormat) {
+	if _, err := Unpack("x.tar", t.TempDir()); !errors.Is(err, ErrUnsupportedFormat) {
 		t.Fatalf("got %v", err)
 	}
 	for _, n := range []string{"a.zip", "b.RAR", "c.7z"} {
@@ -103,5 +100,38 @@ func TestUnsupportedAndIsArchive(t *testing.T) {
 	}
 	if IsArchive("a.nsp") {
 		t.Error("nsp is not an archive")
+	}
+}
+
+func TestUnpackZipEncryptedAndSymlink(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "e.zip")
+	f, _ := os.Create(p)
+	zw := zip.NewWriter(f)
+	w, _ := zw.CreateHeader(&zip.FileHeader{Name: "a.nsp", Method: zip.Store, Flags: 0x1})
+	w.Write([]byte("x"))
+	zw.Close()
+	f.Close()
+	if _, err := Unpack(p, t.TempDir()); !errors.Is(err, ErrEncrypted) {
+		t.Fatalf("got %v", err)
+	}
+
+	p = filepath.Join(t.TempDir(), "l.zip")
+	f, _ = os.Create(p)
+	zw = zip.NewWriter(f)
+	h := &zip.FileHeader{Name: "link.nsp", Method: zip.Store}
+	h.SetMode(os.ModeSymlink | 0o777)
+	w, _ = zw.CreateHeader(h)
+	w.Write([]byte("/etc/passwd"))
+	zw.Close()
+	f.Close()
+	res, err := Unpack(p, t.TempDir())
+	if err != nil || len(res.Extracted) != 0 || len(res.Skipped) != 1 {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+func TestUnpackZipBadFile(t *testing.T) {
+	if _, err := Unpack(filepath.Join(t.TempDir(), "none.zip"), t.TempDir()); err == nil {
+		t.Fatal("expected error")
 	}
 }
