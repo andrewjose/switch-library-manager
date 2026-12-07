@@ -292,6 +292,7 @@ export namespace app {
 	    trim: boolean;
 	    keys_path: string;
 	    output_folder: string;
+	    selected_actions: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new LibraryPipelineRunOptions(source);
@@ -305,6 +306,7 @@ export namespace app {
 	        this.trim = source["trim"];
 	        this.keys_path = source["keys_path"];
 	        this.output_folder = source["output_folder"];
+	        this.selected_actions = source["selected_actions"];
 	    }
 	}
 	
@@ -517,6 +519,7 @@ export namespace library {
 	
 	export class ActionReport {
 	    id: number;
+	    key: string;
 	    kind: string;
 	    sources: string[];
 	    output?: string;
@@ -536,6 +539,7 @@ export namespace library {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
+	        this.key = source["key"];
 	        this.kind = source["kind"];
 	        this.sources = source["sources"];
 	        this.output = source["output"];
@@ -555,6 +559,7 @@ export namespace library {
 	    extracted?: string[];
 	    trashed_to?: string;
 	    error?: string;
+	    reason?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ArchiveReport(source);
@@ -567,6 +572,7 @@ export namespace library {
 	        this.extracted = source["extracted"];
 	        this.trashed_to = source["trashed_to"];
 	        this.error = source["error"];
+	        this.reason = source["reason"];
 	    }
 	}
 	export class PeanutsBuild {
@@ -634,6 +640,7 @@ export namespace library {
 	    version_mismatches: number;
 	    not_in_library: number;
 	    note?: string;
+	    supported_in_library?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new PeanutsReport(source);
@@ -647,6 +654,7 @@ export namespace library {
 	        this.version_mismatches = source["version_mismatches"];
 	        this.not_in_library = source["not_in_library"];
 	        this.note = source["note"];
+	        this.supported_in_library = source["supported_in_library"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
