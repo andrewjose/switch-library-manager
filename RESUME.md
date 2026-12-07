@@ -34,6 +34,7 @@ _Last updated 2026-12-06 18:10 PT by Claude chat._
 - Tracker rule: update `E:\Projects\_PROJECT-TRACKER.md` + online sheet before any handoff.
 
 ## PROGRESS LOG
+- 2026-12-06 (builder session): research done, docs/xci-builder-research.md (hacbuild MIT + hactool ISC as references, NSC_Builder/NUT rejected as GPL-derived; implementation from SwitchBrew spec).
 - 2026-12-06 18:08: online sheet row added (Projects row 54, revision 257); E:\Projects access granted by Andrew; device shell checked: no Go, Go hosts blocked.
 - 2026-12-06 18:05: local tracker row + Change log line added (backup: _PROJECT-TRACKER.backup-2026-12-06-slm.md); RESUME.md and AGENTS.md written to E:\Projects\Switch Library Manager\.
 - 2026-12-06 17:57: branch pushed (cfc7d99): xcitool, archiveunpack, pipeline (plan + execute), docs/library-pipeline.md.
