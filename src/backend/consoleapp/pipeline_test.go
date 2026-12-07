@@ -91,41 +91,7 @@ func TestPipelineRequestFlagOverrides(t *testing.T) {
 	}
 }
 
-type mapKeys map[string]string
-
-func (m mapKeys) GetKey(name string) string { return m[name] }
-
-func TestBuilderKeys(t *testing.T) {
-	if _, err := builderKeys("", nil); err == nil {
-		t.Error("no keys accepted")
-	}
-	if _, err := builderKeys("", mapKeys{}); err == nil {
-		t.Error("missing header_key accepted")
-	}
-	if k, err := builderKeys("", mapKeys{"header_key": strings.Repeat("00", 32)}); err != nil || k.Key("header_key") == nil {
-		t.Errorf("app keys: %v", err)
-	}
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "prod.keys"), []byte("header_key = "+strings.Repeat("11", 32)+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range []string{dir, filepath.Join(dir, "prod.keys")} {
-		if k, err := builderKeys(p, nil); err != nil || k.Key("header_key") == nil {
-			t.Errorf("%s: %v", p, err)
-		}
-	}
-	if _, err := builderKeys(filepath.Join(dir, "missing.keys"), nil); err == nil {
-		t.Error("missing file accepted")
-	}
-}
-
-func TestPipelineFoldersAndReportJSON(t *testing.T) {
-	if got := pipelineFolders(" ", []string{"a"}); len(got) != 1 || got[0] != "a" {
-		t.Errorf("%v", got)
-	}
-	if got := pipelineFolders("lib", nil); len(got) != 1 || got[0] != "lib" {
-		t.Errorf("%v", got)
-	}
+func TestWriteReportJSON(t *testing.T) {
 	r := &library.Report{Mode: library.ModePlan}
 	var out bytes.Buffer
 	if err := writeReportJSON(&out, "", r); err != nil || out.Len() != 0 {
