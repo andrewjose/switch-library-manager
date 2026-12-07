@@ -1,60 +1,51 @@
-# RESUME: library pipeline (unpack, merge, clean up, trim)
+# Switch Library Manager fork (library pipeline) - RESUME
+_Last updated 2026-12-06 18:10 PT by Claude chat._
 
-Handoff notes so any agent session (Claude, Claude Code, opencode) can continue this work.
-Branch: `feature/library-pipeline` on `andrewjose/switch-library-manager`. Design: `docs/library-pipeline.md`.
+## STATE
+- Version / status: Active, early. Branch `feature/library-pipeline` pushed (commit cfc7d99). No release, no exe yet.
+- Waiting on Andrew: nothing blocking. Optional: run `npm test` on a Go 1.27 machine (see HOW TO RESUME) so the new code is compiled in the real module.
+- In progress (exact step): none running. Last finished step: foundations (trim, zip unpack, planner, executor) written and unit-tested in a scratch module.
+- Queue:
+  1. Build + run the repo's own tests on a Go 1.27 machine (never done; cloud workspace could not download Go 1.27 or modules, and the PC's device shell has no Go or Go network).
+  2. Scan adapter: `db.LocalSwitchFilesDB` -> `pipeline.File` (keep `Skipped` diagnostics).
+  3. Console mode: `--plan` (default dry run) / `--apply`; stages unpack -> rescan -> plan -> execute -> rescan; preflight all destinations first (`src/backend/process/AGENTS.md`).
+  4. Settings section for the pipeline (+ docs/settings.md).
+  5. NSP -> XCI builder `src/backend/xcibuild` implementing `pipeline.Builder` (see Builder notes below). Hard part.
+  6. rar/7z unpack (pure-Go libs, needs `go get` + go.sum).
+  7. GUI tab (Wails bindings, `wails generate module`).
+  8. Desktop shortcut: add the built exe to `E:\Projects\_tools\Desktop Shortcuts\make-shortcuts.ps1` and re-run it (tooling standard). Nothing to add until an exe exists.
+- Known failures / dead ends: see KNOWN ISSUES.
 
-## Decisions (from Andrew, 2026-12-06)
-- Build engine: **native Go**, no external tools, fully offline.
-- "Unpack" means **archives** (.zip/.rar/.7z containing NSP/XCI). Not NSZ decompress, not split joining.
-- Removals **move to `_to_delete`**, never hard-delete; always show a dry-run plan first.
+## HOW TO RESUME
+1. Paths: `E:\Projects\Switch Library Manager\` = `/mnt/e/Projects/Switch Library Manager/` (notes only). Repo: https://github.com/andrewjose/switch-library-manager (fork of trembon/switch-library-manager). Branch `feature/library-pipeline`, remote `origin`. Design doc in the repo: `docs/library-pipeline.md`.
+2. Setup (one time): install Go 1.27 (the module requires `go 1.27.0`) and Node 24; `git clone https://github.com/andrewjose/switch-library-manager`; `git checkout feature/library-pipeline`.
+3. Build / test (UNTESTED on the real module; run these first):
+   - `cd src` then `npm ci` then `npm test` (gofmt, go vet, go test ./..., crypto package, JS and UI tests).
+   - Focused: `go test -race ./backend/xcitool/... ./backend/archiveunpack/... ./backend/pipeline/...` (on Linux with WebKitGTK 4.1 add `GOFLAGS=-tags=webkit2_41`).
+   - These ran OK in a scratch module (Go 1.24, stdlib only, `go vet` + `go test -race -cover`): xcitool 82.6%, archiveunpack 78.3%, pipeline 93.7%. All synthetic fixtures; no real keys or games.
+4. Deliver / release: nothing yet. Releases come from the upstream-style GitHub workflow (`.github/workflows`); do not release before the builder works and was checked on COPIES of real files.
+5. Builder notes (step 5): HFS0 writer (root with `update`, `normal`, `secure`), 0x200 card header (`HEAD` at 0x100, ROM size code, ValidDataEndAddress at 0x118 in 0x200 pages, partition header hash at 0x140). Rights-ID NCAs: parse `.tik`, decrypt title key (needs `titlekek_XX`; current key loader only reads header_key and key_area_key_application_XX), re-encrypt the key area and clear the rights ID. NCA header is AES-XTS, key area AES-ECB. Verify against NSC_Builder/hacbuild source. Validate by round trip with `switchfs.ReadXciMetadata`, then an emulator on a copy.
 
-## State
-| Piece | Package | Status |
-|---|---|---|
-| XCI inspect + trim | `src/backend/xcitool` | Done, synthetic-fixture tests pass |
-| Archive unpack | `src/backend/archiveunpack` | **.zip only.** .rar/.7z return `ErrUnsupportedFormat` |
-| Planner (dry run) | `src/backend/pipeline/plan.go` | Done, tests pass |
-| Executor | `src/backend/pipeline/execute.go` | Done. Merge needs a `Builder` (not written) |
-| **NSP to XCI builder** | not started | The hard part, see below |
-| Scan adapter (db to `pipeline.File`) | not started | Needs the real module to compile |
-| Console flags / GUI tab / settings | not started | |
-| Tracker / desktop shortcut | not done | See the FOR CLAUDE / ANDREW block |
+## RULES AND DECISIONS
+- Andrew 2026-12-06: build engine = native Go, offline, no external tools. "Unpack" = archives (.zip/.rar/.7z holding NSP/XCI) only. Removals MOVE to `_to_delete`, never hard delete; always show a dry-run plan first.
+- Never test merge/cleanup/trim on the real library (`F:\Switch stuff`); temp dirs and synthetic files only. Trim refuses unless the removed tail is all 0xFF.
+- Repo rules: `AGENTS.md` at repo root and in `src/`, `src/backend/`. Keep package boundaries; low-level packages stay stdlib-only; no hand-edits to generated files.
+- Collection rules the cleanup follows (rom-collection-sort): NSPs already covered by an XCI at the same or higher update go to `_to_delete`; if the XCI's update is older the NSPs stay.
+- Tracker rule: update `E:\Projects\_PROJECT-TRACKER.md` + online sheet before any handoff.
 
-## Verification so far (important)
-Go 1.27 and the module proxy are blocked in the cloud workspace, so the repo itself was **never compiled or tested here**.
-The three new packages use only the standard library (plus each other), so they were tested in a scratch module
-with Go 1.24 (`go vet`, `go test -race -cover`): xcitool 82.6%, archiveunpack 78.3%, pipeline 93.7%.
-**All tests use synthetic fixtures.** No real keys, games, or encrypted files were used.
+## PROGRESS LOG
+- 2026-12-06 18:08: online sheet row added (Projects row 54, revision 257); E:\Projects access granted by Andrew; device shell checked: no Go, Go hosts blocked.
+- 2026-12-06 18:05: local tracker row + Change log line added (backup: _PROJECT-TRACKER.backup-2026-12-06-slm.md); RESUME.md and AGENTS.md written to E:\Projects\Switch Library Manager\.
+- 2026-12-06 17:57: branch pushed (cfc7d99): xcitool, archiveunpack, pipeline (plan + execute), docs/library-pipeline.md.
+- 2026-12-06 17:45: decisions from Andrew (native Go; archives; move to `_to_delete`).
 
-First thing to do on a machine that can build:
-```
-cd src
-npm ci && npm test        # includes gofmt, go vet, go test ./...
-go test -race ./backend/xcitool/... ./backend/archiveunpack/... ./backend/pipeline/...
-```
-`AGENTS.md` wants 90% aggregate coverage only for db/fileio/process/settings/switchfs, so the new packages are not in that gate (add them if desired).
+## KNOWN ISSUES / DEAD ENDS
+- Cloud workspace cannot reach go.dev or proxy.golang.org (403/no DNS); the Windows PC's `device_bash` is a Linux VM with no Go and the same blocked hosts. A real build needs Go 1.27 on Windows/WSL or CI. Do not retry from the cloud.
+- Commit cfc7d99 was authored with a placeholder identity (`Andrew Jose <noreply@users.noreply.github.com>`). Re-author before any PR/publish if the real identity matters (`git rebase -r --root --exec 'git commit --amend --reset-author --no-edit'` after setting user.name/email, then force-push the branch).
+- `.rar`/`.7z` return `ErrUnsupportedFormat` until a reader library is added.
+- The planner keeps the lexicographically first path among exact duplicates; a smarter keep rule (prefer the file already in the organised folder) is not done.
 
-## Next steps (in order)
-1. Build and run the existing tests on a machine with Go 1.27. Fix anything the scratch module could not catch.
-2. **Scan adapter**: convert `db.LocalSwitchFilesDB` entries into `pipeline.File` (contents per physical file; XCI `TrimSavings` via `xcitool.Inspect`). Preserve `Skipped` diagnostics (AGENTS.md invariant).
-3. **Console mode**: `-m console` flags `--plan` (dry run, default), `--apply`; stages: unpack, rescan, plan, execute, rescan. Preflight all destinations before any move (process/AGENTS.md rule).
-4. **Settings**: new `pipeline` section (enabled stages, trash folder name, trim on/off); bump docs/settings.md.
-5. **NSP to XCI builder** (`src/backend/xcibuild`, implement `pipeline.Builder`):
-   - HFS0 writer (root with `update`, `normal`, `secure` partitions; hashes for each file/partition header).
-   - XCI card header (0x200 bytes, `HEAD` at 0x100), ROM size code chosen from content size, `ValidDataEndAddress`, partition header hash at 0x140. Header signature cannot be a genuine Nintendo one.
-   - For NCAs with a rights ID: parse the `.tik`, decrypt the title key (needs `titlekek_XX` from prod.keys; the current key loader reads only header_key and key_area_key_application_XX), re-encrypt the key area and clear the rights ID (standard crypto) so no ticket is needed in the XCI. NCA header is AES-XTS; key area is AES-ECB.
-   - Drop `.tik`/`.cert`; keep `.cnmt.nca`, content NCAs and (as required) `.cnmt.xml`/legal/etc. as NSC_Builder does. **Verify against NSC_Builder/hacbuild source before trusting.**
-   - Validate by round trip: build, then parse with `switchfs.ReadXciMetadata` and compare title IDs/versions. Real hardware or emulator (Ryujinx/yuzu forks) check on a **copy**.
-6. rar/7z unpack: add pure-Go readers (e.g. `github.com/nwaples/rardecode`, `github.com/bodgit/sevenzip`) via `go get`; this needs network and a `go.sum` update.
-7. GUI tab (Wails bindings in `backend/app`, `frontend/app.js`); update bindings with `wails generate module`.
-8. Desktop shortcut for the built exe and an offline note in README (everything is already local; only titles/versions refresh uses the network).
+## CLAUDE-ONLY ITEMS
+- Online sheet (https://claude.ai/artifact/XgRuxDoLEkJsAfeDExdBr4) row for this project; Claude project doc `claude/project-tracker.md`. If a session could not reach them, it leaves a `FOR CLAUDE / ANDREW:` block here.
 
-## Safety rules for this feature
-Never test merge/cleanup/trim against the real library. Use temp dirs and synthetic files. Trim refuses unless the removed tail is all 0xFF (override only with explicit `Force`).
-
-## FOR CLAUDE / ANDREW (apply when the tracker is reachable)
-Add a row to `E:\Projects\_PROJECT-TRACKER.md` and the online sheet, plus a dated Change log line:
-- Project: Switch Library Manager fork (library pipeline), repo `andrewjose/switch-library-manager`, branch `feature/library-pipeline`
-- Status: in progress; xcitool/archiveunpack/pipeline written and tested on synthetic data; XCI builder not started
-- Next step: build on a Go 1.27 machine, then scan adapter and console flags
-- Waiting on: Andrew to connect `E:\Projects` (access was denied in the 2026-12-06 session) or run the build locally
+FOR CLAUDE / ANDREW: nothing to apply from the 2026-12-06 session. Local tracker, online sheet row and this file are all updated. (Claude project doc `claude/project-tracker.md` was not reachable from that session; mirror the new tracker row there if it is kept.)
