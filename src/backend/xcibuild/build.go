@@ -148,7 +148,7 @@ func Prepare(sources []string, keys KeyProvider, opts ConvertOptions) (*Image, e
 			}
 			hf := hfsFile{Name: e.Name, Size: uint64(e.Size), HashedSize: ncaHashedSize, Hash: sha256.Sum256(final)}
 			if i, dup := seen[lower]; dup {
-				if secure[i].Size == hf.Size && secure[i].Hash == hf.Hash {
+				if secure[i].Size == hf.Size && im.Files[i].origHeader == sha256.Sum256(enc) {
 					im.Skipped = append(im.Skipped, n.path+": "+e.Name+" (duplicate)")
 					continue
 				}
