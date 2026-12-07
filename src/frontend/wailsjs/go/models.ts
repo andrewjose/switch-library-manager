@@ -253,6 +253,60 @@ export namespace app {
 		}
 	}
 	
+	export class LibraryPipelineResult {
+	    report?: library.Report;
+	    library?: LocalLibraryData;
+	
+	    static createFrom(source: any = {}) {
+	        return new LibraryPipelineResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.report = this.convertValues(source["report"], library.Report);
+	        this.library = this.convertValues(source["library"], LocalLibraryData);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class LibraryPipelineRunOptions {
+	    unpack: boolean;
+	    merge: boolean;
+	    cleanup: boolean;
+	    trim: boolean;
+	    keys_path: string;
+	    output_folder: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LibraryPipelineRunOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.unpack = source["unpack"];
+	        this.merge = source["merge"];
+	        this.cleanup = source["cleanup"];
+	        this.trim = source["trim"];
+	        this.keys_path = source["keys_path"];
+	        this.output_folder = source["output_folder"];
+	    }
+	}
 	
 	
 	export class OrganizationPreviewEntry {
@@ -459,6 +513,332 @@ export namespace db {
 
 }
 
+export namespace library {
+	
+	export class ActionReport {
+	    id: number;
+	    kind: string;
+	    sources: string[];
+	    output?: string;
+	    after?: number;
+	    reason: string;
+	    status: string;
+	    blocked_reason?: string;
+	    error?: string;
+	    trash_dir?: string;
+	    moved?: Record<string, string>;
+	    bytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ActionReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.sources = source["sources"];
+	        this.output = source["output"];
+	        this.after = source["after"];
+	        this.reason = source["reason"];
+	        this.status = source["status"];
+	        this.blocked_reason = source["blocked_reason"];
+	        this.error = source["error"];
+	        this.trash_dir = source["trash_dir"];
+	        this.moved = source["moved"];
+	        this.bytes = source["bytes"];
+	    }
+	}
+	export class ArchiveReport {
+	    path: string;
+	    status: string;
+	    extracted?: string[];
+	    trashed_to?: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ArchiveReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.status = source["status"];
+	        this.extracted = source["extracted"];
+	        this.trashed_to = source["trashed_to"];
+	        this.error = source["error"];
+	    }
+	}
+	export class PeanutsBuild {
+	    number: number;
+	    display?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PeanutsBuild(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.number = source["number"];
+	        this.display = source["display"];
+	    }
+	}
+	export class PeanutsFlag {
+	    kind: string;
+	    title_id: string;
+	    name: string;
+	    have: number;
+	    supported: PeanutsBuild[];
+	    direction?: string;
+	    companion: boolean;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PeanutsFlag(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.title_id = source["title_id"];
+	        this.name = source["name"];
+	        this.have = source["have"];
+	        this.supported = this.convertValues(source["supported"], PeanutsBuild);
+	        this.direction = source["direction"];
+	        this.companion = source["companion"];
+	        this.message = source["message"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PeanutsReport {
+	    source: string;
+	    app_version: string;
+	    flags: PeanutsFlag[];
+	    version_mismatches: number;
+	    not_in_library: number;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PeanutsReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source = source["source"];
+	        this.app_version = source["app_version"];
+	        this.flags = this.convertValues(source["flags"], PeanutsFlag);
+	        this.version_mismatches = source["version_mismatches"];
+	        this.not_in_library = source["not_in_library"];
+	        this.note = source["note"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Summary {
+	    files: number;
+	    nsps: number;
+	    xcis: number;
+	    games: number;
+	    archives: number;
+	    skipped: number;
+	    excluded_in_trash: number;
+	    from_file_name: number;
+	    merges: number;
+	    trims: number;
+	    trashes: number;
+	    planned: number;
+	    blocked: number;
+	    done: number;
+	    failed: number;
+	    skipped_actions: number;
+	    bytes_to_write: number;
+	    bytes_trimmed: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Summary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.files = source["files"];
+	        this.nsps = source["nsps"];
+	        this.xcis = source["xcis"];
+	        this.games = source["games"];
+	        this.archives = source["archives"];
+	        this.skipped = source["skipped"];
+	        this.excluded_in_trash = source["excluded_in_trash"];
+	        this.from_file_name = source["from_file_name"];
+	        this.merges = source["merges"];
+	        this.trims = source["trims"];
+	        this.trashes = source["trashes"];
+	        this.planned = source["planned"];
+	        this.blocked = source["blocked"];
+	        this.done = source["done"];
+	        this.failed = source["failed"];
+	        this.skipped_actions = source["skipped_actions"];
+	        this.bytes_to_write = source["bytes_to_write"];
+	        this.bytes_trimmed = source["bytes_trimmed"];
+	    }
+	}
+	export class SpaceCheck {
+	    dir: string;
+	    needed: number;
+	    free: number;
+	    known: boolean;
+	    ok: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SpaceCheck(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.dir = source["dir"];
+	        this.needed = source["needed"];
+	        this.free = source["free"];
+	        this.known = source["known"];
+	        this.ok = source["ok"];
+	    }
+	}
+	export class SkippedFile {
+	    path: string;
+	    reason: string;
+	    code: string;
+	    stage: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SkippedFile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.reason = source["reason"];
+	        this.code = source["code"];
+	        this.stage = source["stage"];
+	    }
+	}
+	export class RunFlags {
+	    unpack: boolean;
+	    merge: boolean;
+	    cleanup: boolean;
+	    trim: boolean;
+	    trash_folder: string;
+	    output_folder: string;
+	    output_name_template: string;
+	    builder_ready: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new RunFlags(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.unpack = source["unpack"];
+	        this.merge = source["merge"];
+	        this.cleanup = source["cleanup"];
+	        this.trim = source["trim"];
+	        this.trash_folder = source["trash_folder"];
+	        this.output_folder = source["output_folder"];
+	        this.output_name_template = source["output_name_template"];
+	        this.builder_ready = source["builder_ready"];
+	    }
+	}
+	export class Report {
+	    mode: string;
+	    // Go type: time
+	    started_at: any;
+	    // Go type: time
+	    finished_at: any;
+	    folders: string[];
+	    options: RunFlags;
+	    archives: ArchiveReport[];
+	    actions: ActionReport[];
+	    skipped: SkippedFile[];
+	    space: SpaceCheck[];
+	    peanuts?: PeanutsReport;
+	    summary: Summary;
+	    warnings: string[];
+	    errors: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Report(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mode = source["mode"];
+	        this.started_at = this.convertValues(source["started_at"], null);
+	        this.finished_at = this.convertValues(source["finished_at"], null);
+	        this.folders = source["folders"];
+	        this.options = this.convertValues(source["options"], RunFlags);
+	        this.archives = this.convertValues(source["archives"], ArchiveReport);
+	        this.actions = this.convertValues(source["actions"], ActionReport);
+	        this.skipped = this.convertValues(source["skipped"], SkippedFile);
+	        this.space = this.convertValues(source["space"], SpaceCheck);
+	        this.peanuts = this.convertValues(source["peanuts"], PeanutsReport);
+	        this.summary = this.convertValues(source["summary"], Summary);
+	        this.warnings = source["warnings"];
+	        this.errors = source["errors"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	
+
+}
+
 export namespace process {
 	
 	export class MissingDLC {
@@ -545,6 +925,40 @@ export namespace reportexport {
 
 export namespace settings {
 	
+	export class LibraryPipelineSettings {
+	    keys_path: string;
+	    unpack: boolean;
+	    merge: boolean;
+	    cleanup: boolean;
+	    trim: boolean;
+	    trash_folder: string;
+	    output_folder: string;
+	    output_name_template: string;
+	    peanuts_check: boolean;
+	    peanuts_include_missing: boolean;
+	    peanuts_refresh: boolean;
+	    peanuts_url: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LibraryPipelineSettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.keys_path = source["keys_path"];
+	        this.unpack = source["unpack"];
+	        this.merge = source["merge"];
+	        this.cleanup = source["cleanup"];
+	        this.trim = source["trim"];
+	        this.trash_folder = source["trash_folder"];
+	        this.output_folder = source["output_folder"];
+	        this.output_name_template = source["output_name_template"];
+	        this.peanuts_check = source["peanuts_check"];
+	        this.peanuts_include_missing = source["peanuts_include_missing"];
+	        this.peanuts_refresh = source["peanuts_refresh"];
+	        this.peanuts_url = source["peanuts_url"];
+	    }
+	}
 	export class LoggingSettings {
 	    debug: boolean;
 	
@@ -761,6 +1175,7 @@ export namespace settings {
 	    missing_content: MissingContentSettings;
 	    data_sources: DataSourceSettings;
 	    logging: LoggingSettings;
+	    library_pipeline?: LibraryPipelineSettings;
 	
 	    static createFrom(source: any = {}) {
 	        return new AppSettings(source);
@@ -777,6 +1192,7 @@ export namespace settings {
 	        this.missing_content = this.convertValues(source["missing_content"], MissingContentSettings);
 	        this.data_sources = this.convertValues(source["data_sources"], DataSourceSettings);
 	        this.logging = this.convertValues(source["logging"], LoggingSettings);
+	        this.library_pipeline = this.convertValues(source["library_pipeline"], LibraryPipelineSettings);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -797,6 +1213,7 @@ export namespace settings {
 		    return a;
 		}
 	}
+	
 	
 	
 	
