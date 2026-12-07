@@ -476,6 +476,27 @@
                 {{/if}}
               </div>
               {{/if}}
+              {{if library.length}}
+              <div class="library-filters">
+                <label class="library-filter-field" for="library-genre-filter">Genre
+                  <select class="form-select form-select-sm" id="library-genre-filter">
+                    <option value="">All genres</option>
+                    {{for genres}}<option value="{{>#data}}" {{if ~root.catalogFilter && #data === ~root.catalogFilter.genre}}selected{{/if}}>{{>#data}}</option>{{/for}}
+                  </select>
+                </label>
+                <label class="library-filter-field" for="library-released-from">Released from
+                  <input class="form-control form-control-sm" type="date" id="library-released-from" {{if catalogFilter && catalogFilter.from}}value="{{attr:catalogFilter.from}}"{{/if}}>
+                </label>
+                <label class="library-filter-field" for="library-released-to">to
+                  <input class="form-control form-control-sm" type="date" id="library-released-to" {{if catalogFilter && catalogFilter.to}}value="{{attr:catalogFilter.to}}"{{/if}}>
+                </label>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="library-filters-clear">Clear genre and date</button>
+                <details class="library-columns" id="library-columns">
+                  <summary class="btn btn-sm btn-outline-secondary">Columns</summary>
+                  <div class="library-columns-panel" id="library-columns-list" aria-label="Show, hide and reorder columns"></div>
+                </details>
+              </div>
+              {{/if}}
               <section id="library-table" class="content"></section>
               {{if peanuts && peanuts.enabled && peanuts.missing.length}}
               <details class="peanuts-missing">

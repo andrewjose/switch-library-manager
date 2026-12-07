@@ -51,12 +51,16 @@ import {
     planSummary,
     resultsView,
 } from './library_pipeline.js'
+import {
+    EMPTY_CATALOG_FILTER, catalogFilterActive, catalogRowMatches, genreOptions, normalizeCatalogFilter
+} from './library_filters.js'
 import { DATE_FORMAT_PRESETS, dateFormatError, formatDate, dateColumnOptions } from './date_format.js'
 import {
     ROW_NUMBER_FIELD,
     applyTableLayout,
     captureTableLayout,
     columnMenuItems,
+    columnLabel,
     contentMinWidth,
     digitsWidth,
     linesWidth,
@@ -101,6 +105,7 @@ $(function () {
         peanutsView: peanutsView(null),
         peanutsOnly: false,
         peanutsSupportedOnly: false,
+        catalogFilter: {...EMPTY_CATALOG_FILTER},
         // Library pipeline tab: per-run choices, last result and error.
         pipelineOptions: undefined,
         pipelineResult: undefined,
@@ -1666,6 +1671,8 @@ $(function () {
                 }
                 const libraryData = state.library?.library_data ?? [];
                 const libraryIssues = state.library?.issues ?? [];
+                const libraryGenres = genreOptions(libraryData);
+                state.catalogFilter = normalizeCatalogFilter(state.catalogFilter, libraryGenres);
                 let html = $(target + "Template").render(
                     {
                         folder: state.settings.paths.library_folder,
@@ -1676,7 +1683,9 @@ $(function () {
                         keys:state.keys,
                         peanuts: state.peanutsView,
                         peanutsOnly: state.peanutsOnly,
-                        peanutsSupportedOnly: state.peanutsSupportedOnly
+                        peanutsSupportedOnly: state.peanutsSupportedOnly,
+                        genres: libraryGenres,
+                        catalogFilter: state.catalogFilter
                     })
                 $(target).html(html);
                 if (libraryData.length) {
@@ -1696,7 +1705,7 @@ $(function () {
                         ...FIT_TO_WINDOW,
                         tableBuilt: function () {
                             refitColumnsOnResize(this);
-                            if (state.peanutsOnly || state.peanutsSupportedOnly) this.setFilter(peanutsRowFilter);
+                            if (libraryFilterActive()) this.setFilter(peanutsRowFilter);
                         },
                         data: libraryData,
                         columns: [
@@ -1939,12 +1948,17 @@ $(function () {
         });
 
         function peanutsRowFilter(data) {
-            return peanutsRowMatches(state.peanutsView, data, state.peanutsOnly, state.peanutsSupportedOnly);
+            return peanutsRowMatches(state.peanutsView, data, state.peanutsOnly, state.peanutsSupportedOnly) &&
+                catalogRowMatches(data, state.catalogFilter);
+        }
+
+        function libraryFilterActive() {
+            return state.peanutsOnly || state.peanutsSupportedOnly || catalogFilterActive(state.catalogFilter);
         }
 
         function applyPeanutsFilters() {
             if (!currTable || currTableExportKind !== "games") return;
-            if (state.peanutsOnly || state.peanutsSupportedOnly) currTable.setFilter(peanutsRowFilter);
+            if (libraryFilterActive()) currTable.setFilter(peanutsRowFilter);
             else currTable.clearFilter();
         }
 
@@ -1952,6 +1966,96 @@ $(function () {
             state.peanutsOnly = e.currentTarget.checked;
             applyPeanutsFilters();
         });
+
+        $("body").on("change", "#library-genre-filter", e => {
+            state.catalogFilter = {...state.catalogFilter, genre: e.currentTarget.value};
+            applyPeanutsFilters();
+        });
+
+        $("body").on("change", "#library-released-from, #library-released-to", e => {
+            const key = e.currentTarget.id === "library-released-from" ? "from" : "to";
+            state.catalogFilter = {...state.catalogFilter, [key]: e.currentTarget.value};
+            applyPeanutsFilters();
+        });
+
+        $("body").on("click", "#library-filters-clear", () => {
+            state.catalogFilter = {...EMPTY_CATALOG_FILTER};
+            $("#library-genre-filter, #library-released-from, #library-released-to").val("");
+            applyPeanutsFilters();
+        });
+
+        // "Columns" panel on the Library tab: show/hide and reorder without the
+        // header right-click menu. Layout changes are saved by the table's own
+        // columnVisibilityChanged / columnMoved handlers.
+        function libraryPanelColumns() {
+            if (!currTable || currTableExportKind !== "games") return [];
+            const locked = state.settings.gui.hide_version_string ? ["version"] : [];
+            return currTable.getColumns().filter(column => column.getField() && !locked.includes(column.getField()));
+        }
+
+        function renderLibraryColumnsPanel() {
+            const panel = document.getElementById("library-columns-list");
+            if (!panel) return;
+            const columns = libraryPanelColumns();
+            const visibleCount = columns.filter(column => column.isVisible()).length;
+            panel.textContent = "";
+            columns.forEach((column, index) => {
+                const row = document.createElement("div");
+                row.className = "library-column-row";
+                const label = document.createElement("label");
+                const box = document.createElement("input");
+                box.type = "checkbox";
+                box.className = "form-check-input library-column-toggle";
+                box.dataset.field = column.getField();
+                box.checked = column.isVisible();
+                box.disabled = box.checked && visibleCount <= 1;
+                label.append(box, " ", columnLabel(column, COLUMN_LABELS));
+                const up = document.createElement("button");
+                up.type = "button";
+                up.className = "btn btn-sm btn-outline-secondary library-column-up";
+                up.dataset.field = column.getField();
+                up.textContent = "\u25B2";
+                up.title = "Move left";
+                up.disabled = index === 0;
+                const down = document.createElement("button");
+                down.type = "button";
+                down.className = "btn btn-sm btn-outline-secondary library-column-down";
+                down.dataset.field = column.getField();
+                down.textContent = "\u25BC";
+                down.title = "Move right";
+                down.disabled = index === columns.length - 1;
+                row.append(label, up, down);
+                panel.append(row);
+            });
+            const reset = document.createElement("button");
+            reset.type = "button";
+            reset.id = "library-columns-reset";
+            reset.className = "btn btn-sm btn-outline-secondary mt-2";
+            reset.textContent = "Reset columns";
+            panel.append(reset);
+        }
+
+        $("body").on("toggle", "#library-columns", renderLibraryColumnsPanel);
+
+        $("body").on("change", ".library-column-toggle", e => {
+            const column = libraryPanelColumns().find(item => item.getField() === e.currentTarget.dataset.field);
+            if (!column) return;
+            if (e.currentTarget.checked) column.show(); else column.hide();
+            currTable.redraw();
+            renderLibraryColumnsPanel();
+        });
+
+        $("body").on("click", ".library-column-up, .library-column-down", e => {
+            const columns = libraryPanelColumns();
+            const index = columns.findIndex(item => item.getField() === e.currentTarget.dataset.field);
+            const up = e.currentTarget.classList.contains("library-column-up");
+            const neighbour = columns[up ? index - 1 : index + 1];
+            if (index < 0 || !neighbour) return;
+            columns[index].move(neighbour, !up);
+            renderLibraryColumnsPanel();
+        });
+
+        $("body").on("click", "#library-columns-reset", () => resetTableLayout("library"));
 
         $("body").on("change", "#library-peanuts-supported-filter", e => {
             state.peanutsSupportedOnly = e.currentTarget.checked;

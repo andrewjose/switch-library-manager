@@ -115,6 +115,12 @@ test("pipeline templates render plan results with escaped paths", async () => {
     const withSupported = libraryTemplate.render({...data, peanuts: supportedView, peanutsSupportedOnly: true});
     assert.match(withSupported, /id="library-peanuts-supported-filter" checked/);
     assert.match(withSupported, /Supported in Peanuts \(2\)/);
+    const withFilters = libraryTemplate.render({...data, peanuts: peanutsView(null), genres: ["Action", "Puzzle"],
+        catalogFilter: {genre: "Puzzle", from: "2020-01-01", to: ""}});
+    assert.match(withFilters, /<option value="Puzzle" selected>Puzzle<\/option>/);
+    assert.doesNotMatch(withFilters, /<option value="Action" selected/);
+    assert.match(withFilters, /id="library-released-from"[^>]*value="2020-01-01"/);
+    assert.match(withFilters, /id="library-columns-list"/);
     const without = libraryTemplate.render({...data, peanuts: peanutsView(null)});
     assert.doesNotMatch(without, /Peanuts/);
 });

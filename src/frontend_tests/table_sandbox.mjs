@@ -2,6 +2,7 @@
 // vm sandbox. Text is "measured" at 8px per character, and laid out (readableColumn) as if
 // it could break anywhere.
 import * as tableColumns from "../frontend/table_columns.js";
+import {genreOptions, normalizeCatalogFilter} from "../frontend/library_filters.js";
 import {contentMinWidth, digitsWidth, linesWidth, longestWordWidth} from "../frontend/table_layout.js";
 
 export const measureText = text => String(text).length * 8;
@@ -15,6 +16,7 @@ const withMinWidth = (definition, minWidth) =>
 
 export const tableHelpers = {
     ...tableColumns,
+    genreOptions, normalizeCatalogFilter, libraryFilterActive: () => false,
     tableLayoutOptions: options => options,
     rowNumber: () => tableColumns.rowNumberColumn(digitsWidth(3, measureText)),
     oneLineColumn: (definition, rows, format = value => value) =>
