@@ -51,6 +51,9 @@ func preflight(actions []ActionReport, opts Options, deps Deps) []SpaceCheck {
 				if err := regularFile(s); err != nil {
 					block(a, err.Error())
 				}
+				if why, bad := opts.unreadableXCI[pathKey(s)]; bad {
+					block(a, "source XCI looks truncated or damaged ("+why+"): "+filepath.Base(s))
+				}
 			}
 			k := pathKey(a.Output)
 			if other, dup := outputs[k]; dup {

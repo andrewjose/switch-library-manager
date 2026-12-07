@@ -587,6 +587,7 @@ func TestRunSkipsArchivesAlreadyInLibrary(t *testing.T) {
 	write(t, filepath.Join(root, "dup.zip"), 5)
 	write(t, filepath.Join(root, "new.zip"), 5)
 	write(t, filepath.Join(root, "enc.zip"), 5)
+	write(t, filepath.Join(root, "saves.zip"), 5)
 	write(t, filepath.Join(root, "XCI", "Game.xci"), 40)
 	write(t, filepath.Join(root, "other", "Game DLC.nsp"), 7)
 	unpackCalls := map[string]int{}
@@ -600,6 +601,8 @@ func TestRunSkipsArchivesAlreadyInLibrary(t *testing.T) {
 			return []ArchiveEntry{{Name: "game.XCI", Size: 40}, {Name: "Game DLC.nsp", Size: 7}}, nil
 		case "new.zip":
 			return []ArchiveEntry{{Name: "Game.xci", Size: 40}, {Name: "Game Update.nsp", Size: 9}}, nil
+		case "saves.zip":
+			return nil, nil
 		}
 		return nil, errors.New("password protected")
 	}
@@ -615,6 +618,9 @@ func TestRunSkipsArchivesAlreadyInLibrary(t *testing.T) {
 	}
 	if a := status["dup.zip"]; a.Status != StatusSkipped || a.Reason == "" {
 		t.Errorf("dup.zip: %+v", a)
+	}
+	if a := status["saves.zip"]; a.Status != StatusSkipped || !strings.Contains(a.Reason, "no NSP") {
+		t.Errorf("saves.zip: %+v", a)
 	}
 	if status["new.zip"].Status != StatusPlanned || status["enc.zip"].Status != StatusPlanned {
 		t.Errorf("new/enc must stay planned: %+v", r.Archives)
@@ -648,5 +654,23 @@ func TestRunSkipsArchivesAlreadyInLibrary(t *testing.T) {
 	}
 	if unpackCalls["dup.zip"] != 1 {
 		t.Errorf("without a lister dup.zip should unpack: %v", unpackCalls)
+	}
+}
+
+func TestPreflightBlocksUnreadableXCISource(t *testing.T) {
+	root := t.TempDir()
+	xci := write(t, filepath.Join(root, "Game.xci"), 10)
+	nsp := write(t, filepath.Join(root, "Dlc.nsp"), 10)
+	acts := []ActionReport{
+		{ID: 1, Kind: "merge", Sources: []string{xci, nsp}, Output: filepath.Join(root, "Game (2).xci")},
+		{ID: 2, Kind: "trash", Sources: []string{xci}, After: 1},
+	}
+	opts := Options{unreadableXCI: map[string]string{pathKey(xci): "XCI is truncated"}}
+	preflight(acts, opts, Deps{Builder: &fakeBuilder{}, FreeSpace: bigFree, SameVolume: SameVolume})
+	if acts[0].Status != StatusBlocked || !strings.Contains(acts[0].BlockedReason, "truncated or damaged") {
+		t.Fatalf("%+v", acts[0])
+	}
+	if acts[1].Status != StatusBlocked {
+		t.Errorf("the trash that depends on the blocked merge must be blocked too: %+v", acts[1])
 	}
 }

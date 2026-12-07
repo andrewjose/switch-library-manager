@@ -45,6 +45,10 @@ type Options struct {
 	PeanutsSource         string // "remote", "cache" or "snapshot"
 	PeanutsNote           string // fallback explanation, copied to the report
 	PeanutsIncludeMissing bool
+
+	// unreadableXCI is set by Run from the scan: XCIs whose header could not
+	// be read. Merges that use one are blocked in preflight.
+	unreadableXCI map[string]string
 }
 
 // Deps are the run's collaborators. Scanner is required; the rest have
@@ -142,11 +146,19 @@ func Run(ctx context.Context, opts Options, deps Deps) (*Report, error) {
 			if known != nil {
 				// Errors (encrypted, multi-volume, unreadable) fall through
 				// so the unpack stage reports them as before.
-				if entries, err := deps.ListArchive(a); err == nil && archiveCovered(entries, known) {
-					ar.Status = StatusSkipped
-					ar.Reason = fmt.Sprintf("already in the library (%d file(s) with the same name and size); not unpacked", len(entries))
-					r.Archives = append(r.Archives, ar)
-					continue
+				if entries, err := deps.ListArchive(a); err == nil {
+					if len(entries) == 0 {
+						ar.Status = StatusSkipped
+						ar.Reason = "no NSP/XCI/NSZ/XCZ files inside (nothing to unpack)"
+						r.Archives = append(r.Archives, ar)
+						continue
+					}
+					if archiveCovered(entries, known) {
+						ar.Status = StatusSkipped
+						ar.Reason = fmt.Sprintf("already in the library (%d file(s) with the same name and size); not unpacked", len(entries))
+						r.Archives = append(r.Archives, ar)
+						continue
+					}
 				}
 			}
 			pending++
@@ -173,6 +185,7 @@ func Run(ctx context.Context, opts Options, deps Deps) (*Report, error) {
 		return nil, fmt.Errorf("library pipeline: scan: %w", err)
 	}
 	r.Warnings = append(r.Warnings, scan.Warnings...)
+	opts.unreadableXCI = scan.UnreadableXCI
 
 	// 3. plan
 	plan := pipeline.Make(scan.Files, pipeline.Options{Merge: opts.Merge, Cleanup: opts.Cleanup, Trim: opts.Trim,

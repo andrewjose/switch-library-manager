@@ -96,6 +96,9 @@ type ScanResult struct {
 	// the scan only recorded them as duplicates or older copies.
 	FromFileName []string
 	Excluded     int
+	// UnreadableXCI maps XCI paths whose header could not be read (truncated
+	// or damaged files) to the reason. Only filled when Inspect ran.
+	UnreadableXCI map[string]string
 }
 
 var (
@@ -271,6 +274,10 @@ func Adapt(in ScanInput, opts AdaptOptions) ScanResult {
 			savings, err := opts.Inspect(p)
 			if err != nil {
 				res.Warnings = append(res.Warnings, fmt.Sprintf("cannot inspect %s for trimming: %v", p, err))
+				if res.UnreadableXCI == nil {
+					res.UnreadableXCI = map[string]string{}
+				}
+				res.UnreadableXCI[pathKey(p)] = err.Error()
 			} else if savings > 0 {
 				a.file.TrimSavings = savings
 			}
