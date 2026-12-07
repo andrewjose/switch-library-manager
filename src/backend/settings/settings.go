@@ -14,6 +14,7 @@ import (
 
 	"github.com/mcuadros/go-version"
 	"github.com/trembon/switch-library-manager/backend/dateformat"
+	"github.com/trembon/switch-library-manager/backend/peanuts"
 	"go.uber.org/zap"
 )
 
@@ -134,6 +135,59 @@ func (options *OrganizationSettings) UnmarshalJSON(data []byte) error {
 // OrganizeOptions is retained as an alias for the process package API.
 type OrganizeOptions = OrganizationSettings
 
+// LibraryPipelineSettings configures the library pipeline (unpack, merge
+// NSPs into XCIs, cleanup, trim) and the Peanuts Native cross-check. See
+// docs/settings.md and docs/library-pipeline.md.
+type LibraryPipelineSettings struct {
+	// KeysPath is a prod.keys file or folder for the XCI builder; empty uses
+	// the keys the app already loaded (paths.prod_keys or discovery).
+	KeysPath string `json:"keys_path"`
+	Unpack   bool   `json:"unpack"`
+	Merge    bool   `json:"merge"`
+	Cleanup  bool   `json:"cleanup"`
+	Trim     bool   `json:"trim"`
+	// TrashFolder receives every file the pipeline removes. A relative name
+	// is created inside each scan folder; an absolute path is used as is.
+	TrashFolder string `json:"trash_folder"`
+	// OutputFolder holds merged XCIs; empty puts each beside its base NSP.
+	OutputFolder       string `json:"output_folder"`
+	OutputNameTemplate string `json:"output_name_template"`
+	PeanutsCheck       bool   `json:"peanuts_check"`
+	// PeanutsIncludeMissing also lists supported games not in the library.
+	PeanutsIncludeMissing bool `json:"peanuts_include_missing"`
+	// PeanutsRefresh downloads PeanutsURL before a check. Off by default so
+	// the pipeline runs fully offline with the built-in list.
+	PeanutsRefresh bool   `json:"peanuts_refresh"`
+	PeanutsURL     string `json:"peanuts_url"`
+}
+
+const (
+	DEFAULT_PIPELINE_TRASH_FOLDER = "_to_delete"
+	DEFAULT_PIPELINE_OUTPUT_NAME  = "{BASE_NAME}"
+)
+
+// DefaultLibraryPipelineSettings returns the pipeline defaults: every stage
+// on (runs are still dry runs until applied), Peanuts check on, refresh off.
+func DefaultLibraryPipelineSettings() LibraryPipelineSettings {
+	return LibraryPipelineSettings{
+		Unpack: true, Merge: true, Cleanup: true, Trim: true,
+		TrashFolder:           DEFAULT_PIPELINE_TRASH_FOLDER,
+		OutputNameTemplate:    DEFAULT_PIPELINE_OUTPUT_NAME,
+		PeanutsCheck:          true,
+		PeanutsIncludeMissing: true,
+		PeanutsURL:            peanuts.SourceURL,
+	}
+}
+
+// Pipeline returns the library pipeline settings, or the defaults when the
+// section is missing.
+func (s *AppSettings) Pipeline() LibraryPipelineSettings {
+	if s == nil || s.LibraryPipeline == nil {
+		return DefaultLibraryPipelineSettings()
+	}
+	return *s.LibraryPipeline
+}
+
 type AppSettings struct {
 	TitleNameOverrides map[string]string      `json:"title_name_overrides"`
 	SchemaVersion      int                    `json:"schema_version"`
@@ -144,6 +198,9 @@ type AppSettings struct {
 	MissingContent     MissingContentSettings `json:"missing_content"`
 	DataSources        DataSourceSettings     `json:"data_sources"`
 	Logging            LoggingSettings        `json:"logging"`
+	// LibraryPipeline is a pointer so a client that does not know the
+	// section (an older GUI form) can leave it out without resetting it.
+	LibraryPipeline *LibraryPipelineSettings `json:"library_pipeline,omitempty"`
 }
 
 type Cache struct {
@@ -337,6 +394,7 @@ func defaultSettings() *AppSettings {
 			TitlesURL:   DEFAULT_TITLES_JSON_URL,
 			VersionsURL: DEFAULT_VERSIONS_JSON_URL,
 		},
+		LibraryPipeline: func() *LibraryPipelineSettings { p := DefaultLibraryPipelineSettings(); return &p }(),
 	}
 }
 
@@ -364,6 +422,22 @@ func verifySettings(settings *AppSettings) {
 	}
 	if settings.MissingContent.IgnoreUpdateIDs == nil {
 		settings.MissingContent.IgnoreUpdateIDs = []string{}
+	}
+	if settings.LibraryPipeline == nil {
+		p := DefaultLibraryPipelineSettings()
+		settings.LibraryPipeline = &p
+	}
+	p := settings.LibraryPipeline
+	p.KeysPath = strings.TrimSpace(p.KeysPath)
+	p.OutputFolder = strings.TrimSpace(p.OutputFolder)
+	if strings.TrimSpace(p.TrashFolder) == "" {
+		p.TrashFolder = DEFAULT_PIPELINE_TRASH_FOLDER
+	}
+	if strings.TrimSpace(p.OutputNameTemplate) == "" {
+		p.OutputNameTemplate = DEFAULT_PIPELINE_OUTPUT_NAME
+	}
+	if strings.TrimSpace(p.PeanutsURL) == "" {
+		p.PeanutsURL = peanuts.SourceURL
 	}
 }
 
@@ -485,11 +559,40 @@ func validateSettings(settings *AppSettings) error {
 			}
 		}
 	}
+	if err := validateLibraryPipeline(settings.LibraryPipeline); err != nil {
+		return err
+	}
 	if settings.Organization.RenameFiles && !containsTitleIdentity(settings.Organization.FileNameTemplate) {
 		return errors.New("file_name_template must contain {TITLE_NAME} or {TITLE_ID} when file renaming is enabled")
 	}
 	if settings.Organization.CreateFolderPerGame && !containsTitleIdentity(settings.Organization.FolderNameTemplate) {
 		return errors.New("folder_name_template must contain {TITLE_NAME} or {TITLE_ID} when game folders are enabled")
+	}
+	return nil
+}
+
+func validateLibraryPipeline(p *LibraryPipelineSettings) error {
+	if p == nil {
+		return nil
+	}
+	if parsed, err := url.ParseRequestURI(p.PeanutsURL); err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return errors.New("library_pipeline.peanuts_url must be an absolute HTTP or HTTPS URL")
+	}
+	if !filepath.IsAbs(p.TrashFolder) {
+		for _, part := range strings.FieldsFunc(p.TrashFolder, func(r rune) bool { return r == '/' || r == '\\' }) {
+			if part == ".." {
+				return errors.New("library_pipeline.trash_folder must not contain ..")
+			}
+		}
+		if strings.Trim(p.TrashFolder, `/\. `) == "" {
+			return errors.New("library_pipeline.trash_folder must name a folder")
+		}
+	}
+	if strings.ContainsAny(p.OutputNameTemplate, `/\`) {
+		return errors.New("library_pipeline.output_name_template must not contain / or \\")
+	}
+	if !strings.Contains(p.OutputNameTemplate, "{BASE_NAME}") && !strings.Contains(p.OutputNameTemplate, "{TITLE_ID}") && !strings.Contains(p.OutputNameTemplate, "{TITLE_NAME}") {
+		return errors.New("library_pipeline.output_name_template must contain {BASE_NAME}, {TITLE_ID} or {TITLE_NAME}")
 	}
 	return nil
 }

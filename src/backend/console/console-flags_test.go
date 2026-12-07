@@ -41,3 +41,42 @@ func TestExportFlagsCanBeCombined(t *testing.T) {
 		})
 	}
 }
+
+func TestPipelineFlags(t *testing.T) {
+	originalFlags, originalArgs, originalInstance := flag.CommandLine, os.Args, consoleFlagsInstance
+	t.Cleanup(func() {
+		flag.CommandLine, os.Args, consoleFlagsInstance = originalFlags, originalArgs, originalInstance
+	})
+	parse := func(args ...string) *ConsoleFlags {
+		flag.CommandLine = flag.NewFlagSet("slm", flag.ContinueOnError)
+		os.Args = append([]string{"slm"}, args...)
+		consoleFlagsInstance = nil
+		InitializeFlags()
+		return GetFlagsValues()
+	}
+
+	got := parse()
+	if got.PipelineMode() || got.Merge.IsSet() || got.Keys.IsSet() {
+		t.Fatalf("defaults: %+v", got)
+	}
+	if (*ConsoleFlags)(nil).PipelineMode() {
+		t.Fatal("nil flags")
+	}
+	for _, args := range [][]string{{"--plan"}, {"-apply"}, {"--peanuts-flags"}} {
+		if !parse(args...).PipelineMode() {
+			t.Errorf("%v does not select the pipeline", args)
+		}
+	}
+	if parse("--plan=false").PipelineMode() {
+		t.Error("--plan=false selects the pipeline")
+	}
+	got = parse("--apply", "--merge=false", "--trim=0", "--keys", "C:/k/prod.keys", "--output-name", "{TITLE_ID}",
+		"--output-folder", "out", "--trash-folder", "bin", "--peanuts-refresh", "--report-json", "-", "--unpack=false", "--cleanup")
+	if !got.Apply.Bool() || !got.Merge.IsSet() || got.Merge.Bool() || got.Trim.Bool() || got.Unpack.Bool() || !got.Cleanup.Bool() {
+		t.Fatalf("toggles: %+v", got)
+	}
+	if got.Keys.String() != "C:/k/prod.keys" || got.OutputName.String() != "{TITLE_ID}" || got.OutputFolder.String() != "out" ||
+		got.TrashFolder.String() != "bin" || !got.PeanutsRefresh.Bool() || got.ReportJSON.String() != "-" || got.Plan.IsSet() {
+		t.Fatalf("values: %+v", got)
+	}
+}

@@ -33,6 +33,14 @@ type SettingsSaveResult struct {
 func (a *App) SaveSettings(value settings.AppSettings) (SettingsSaveResult, error) {
 	a.state.mu.Lock()
 	defer a.state.mu.Unlock()
+	if value.LibraryPipeline == nil {
+		// Forms that do not know the library pipeline section leave it out;
+		// keep the saved values instead of resetting them to defaults.
+		if saved, err := settings.ReadSettings(a.baseFolder); err == nil && saved.LibraryPipeline != nil {
+			pipeline := *saved.LibraryPipeline
+			value.LibraryPipeline = &pipeline
+		}
+	}
 	value = normalizeSettings(value)
 	if err := settings.ValidateSettings(&value); err != nil {
 		return SettingsSaveResult{}, err
@@ -122,6 +130,10 @@ func normalizeSettings(value settings.AppSettings) settings.AppSettings {
 	value.MissingContent.IgnoreDLCTitleIDs = append([]string{}, value.MissingContent.IgnoreDLCTitleIDs...)
 	value.MissingContent.IgnoreUpdateIDs = append([]string{}, value.MissingContent.IgnoreUpdateIDs...)
 	value.Scan.IgnoreFileTypes = append([]string{}, value.Scan.IgnoreFileTypes...)
+	if value.LibraryPipeline != nil {
+		pipeline := *value.LibraryPipeline
+		value.LibraryPipeline = &pipeline
+	}
 	return value
 }
 

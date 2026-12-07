@@ -29,6 +29,7 @@ func TestSettingsRestartPolicyCoversEverySetting(t *testing.T) {
 		"Organization.UpdatesFolder", "Organization.RenameFiles", "Organization.DeleteEmptyFolders",
 		"Organization.DeleteOldUpdateFiles", "Organization.FolderNameTemplate", "Organization.AllowUnicodeFileNames",
 		"Organization.FileNameTemplate", "Organization.IncludeBaseType", "Organization.ProcessWhenMissingBaseGame",
+		"LibraryPipeline",
 	} {
 		expected[path] = impact{}
 	}
@@ -79,6 +80,8 @@ func TestSettingsRestartPolicyCoversEverySetting(t *testing.T) {
 					}
 				case reflect.Slice:
 					field.Set(reflect.ValueOf([]string{"changed"}))
+				case reflect.Pointer:
+					field.Set(reflect.New(field.Type().Elem()))
 				default:
 					t.Fatalf("unhandled setting type %s", field.Type())
 				}
@@ -111,7 +114,7 @@ func TestSettingsRestartPolicyCoversEverySetting(t *testing.T) {
 func TestSettingsSaveIntegration(t *testing.T) {
 	scenario := os.Getenv("SLM_SETTINGS_SCENARIO")
 	if scenario == "" {
-		for _, name := range []string{"live", "date format", "unchanged", "restart", "invalid", "snapshot failure", "save failure"} {
+		for _, name := range []string{"live", "date format", "unchanged", "pipeline omitted", "restart", "invalid", "snapshot failure", "save failure"} {
 			t.Run(name, func(t *testing.T) { runSettingsProcess(t, name, "") })
 		}
 		return
@@ -200,6 +203,15 @@ func TestSettingsSaveIntegration(t *testing.T) {
 		candidate.MissingContent.IgnoreDLCUpdates = true
 		candidate.MissingContent.IgnoreUpdateIDs = []string{detailsBaseID}
 	case "unchanged":
+	case "pipeline omitted":
+		// A form that does not send library_pipeline must keep the saved values.
+		saved := normalizeSettings(initial)
+		saved.LibraryPipeline.Merge = false
+		saved.LibraryPipeline.OutputFolder = filepath.Join(base, "xci")
+		if err := settings.SaveSettingsWithError(&saved, base); err != nil {
+			t.Fatal(err)
+		}
+		candidate.LibraryPipeline = nil
 	case "restart", "save failure":
 		candidate.Paths.LibraryFolder = newFolder
 		candidate.Organization.AllowUnicodeFileNames = true
@@ -252,6 +264,12 @@ func TestSettingsSaveIntegration(t *testing.T) {
 	}
 	if saveErr != nil {
 		t.Fatal(saveErr)
+	}
+	if scenario == "pipeline omitted" {
+		loaded, err := settings.ReadSettings(base)
+		if err != nil || loaded.Pipeline().Merge || loaded.Pipeline().OutputFolder != filepath.Join(base, "xci") || result.Settings.LibraryPipeline == nil || result.Settings.LibraryPipeline.Merge {
+			t.Fatalf("library_pipeline was reset: %#v, %v", loaded.LibraryPipeline, err)
+		}
 	}
 	if result.RestartRequired != (scenario == "restart") {
 		t.Fatalf("restart = %v for %s", result.RestartRequired, scenario)

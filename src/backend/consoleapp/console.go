@@ -56,6 +56,12 @@ func (c *Console) Start() {
 		fmt.Printf("Failed to load settings: %v\n", err)
 		return
 	}
+	if c.consoleFlags.PipelineMode() {
+		// --plan / --apply / --peanuts-flags: offline library pipeline instead
+		// of the catalog download and organization flow.
+		c.runPipeline(settingsObj)
+		return
+	}
 	cache, err := settings.ReadCache(c.baseFolder)
 	if err != nil {
 		fmt.Printf("Failed to load cache: %v\n", err)

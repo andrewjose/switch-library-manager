@@ -75,6 +75,20 @@ On macOS, runtime files are stored in `~/Library/Application Support/Switch Libr
   },
   "logging": {
     "debug": false
+  },
+  "library_pipeline": {
+    "keys_path": "",
+    "unpack": true,
+    "merge": true,
+    "cleanup": true,
+    "trim": true,
+    "trash_folder": "_to_delete",
+    "output_folder": "",
+    "output_name_template": "{BASE_NAME}",
+    "peanuts_check": true,
+    "peanuts_include_missing": true,
+    "peanuts_refresh": false,
+    "peanuts_url": "https://raw.githubusercontent.com/igawa6/peanuts-native/main/peanuts/games.json"
   }
 }
 ```
@@ -129,6 +143,22 @@ Custom patterns contain exactly one `YYYY`, one month token (`M`, `MM`, `MMM`, `
 | `data_sources.titles_url`                     | string       | SLM `data` release `titles.json` asset                | URL for title metadata in ordinary JSON or Zstandard-compressed JSON (`.json.zst`).                                                                                                                                          |
 | `data_sources.versions_url`                   | string       | SLM `data` release `versions.json` asset              | URL for version metadata in ordinary JSON or Zstandard-compressed JSON (`.json.zst`).                                                                                                                                        |
 | `logging.debug`                               | boolean      | `false`                                               | Enables debug-level logging in `slm.log`.                                                                                                                                                                                    |
+| `library_pipeline.keys_path`                  | string       | `""`                                                  | Optional `prod.keys` file or folder for the XCI builder. Empty uses the keys the application already loaded (`paths.prod_keys` or discovery). The `--keys` flag overrides it. |
+| `library_pipeline.unpack`                     | boolean      | `true`                                                | Unpacks `.zip`/`.rar`/`.7z` archives holding NSP/XCI files before planning (`--unpack`). |
+| `library_pipeline.merge`                      | boolean      | `true`                                                | Merges each game's base, latest update and DLC NSPs into one XCI (`--merge`). Merges are blocked when no keys are available. |
+| `library_pipeline.cleanup`                    | boolean      | `true`                                                | Moves duplicates, superseded updates, NSPs already covered by an XCI, merge sources and unpacked archives to the trash folder (`--cleanup`). Nothing is ever deleted. |
+| `library_pipeline.trim`                       | boolean      | `true`                                                | Trims the 0xFF padding off XCIs (`--trim`). |
+| `library_pipeline.trash_folder`               | string       | `"_to_delete"`                                        | Where removed files go. A relative name is created inside each scan folder; an absolute path is used as is (must be on the same drive as the files). Must not contain `..`. Files in trash folders are ignored by the pipeline's scans. |
+| `library_pipeline.output_folder`              | string       | `""`                                                  | Folder for merged XCIs. Empty puts each XCI beside its base NSP (`--output-folder`). |
+| `library_pipeline.output_name_template`       | string       | `"{BASE_NAME}"`                                       | Merged XCI file name without `.xci`. Tokens: `{BASE_NAME}` (base NSP name), `{TITLE_ID}`, `{TITLE_NAME}`, `{VERSION}`. Must contain one of the first three and no `/` or `\` (`--output-name`). |
+| `library_pipeline.peanuts_check`              | boolean      | `true`                                                | Adds the Peanuts Native cross-check to pipeline reports. `--peanuts-flags` turns it on for one run. |
+| `library_pipeline.peanuts_include_missing`    | boolean      | `true`                                                | Also lists games Peanuts Native supports that are not in the library (besides version mismatches). |
+| `library_pipeline.peanuts_refresh`            | boolean      | `false`                                               | Downloads `peanuts_url` before each check and caches it as `peanuts-games.json` in the data directory. Off by default, so the check uses the list built into the application and needs no network. A failed refresh falls back to the cached copy, then the built-in list (`--peanuts-refresh`). |
+| `library_pipeline.peanuts_url`                | string       | igawa6/peanuts-native `games.json` on GitHub          | Source of the Peanuts Native list for refreshes. Must be an absolute HTTP or HTTPS URL. |
+
+## Library pipeline
+
+The `library_pipeline` section configures the console's `--plan` / `--apply` mode (and later the GUI's pipeline tab); see [library-pipeline.md](library-pipeline.md). Every stage default is on, but a run is always a dry run unless `--apply` is given. Settings files without the section, or with only some of its keys, load with the defaults above; this stays settings schema version 2 and needs no migration. A settings save from a client that leaves the section out keeps the saved values. Changes need no restart.
 
 ## Compressed data sources
 

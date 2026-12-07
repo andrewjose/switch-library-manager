@@ -5,7 +5,7 @@ Goal: point the app at a folder and have it unpack archives, merge each game's N
 Everything runs locally; no external tools and no network are needed for these steps.
 
 ## Stages
-1. **Unpack**: `.zip` archives are scanned for `.nsp/.nsz/.xci/.xcz`. Entries are flattened to their file name (no path traversal), nothing is overwritten, each file is written as `.part` then renamed. `.rar` and `.7z` are recognised but not yet readable.
+1. **Unpack**: `.zip`, `.rar` and `.7z` archives are scanned for `.nsp/.nsz/.xci/.xcz` (pure Go: `bodgit/sevenzip`, `nwaples/rardecode/v2`; no external tools, works offline). Entries are flattened to their file name (no path traversal), links are ignored, nothing is overwritten, each file is written as `.part` then renamed after the size (and the format's CRC) checks out. Password-protected archives (`archiveunpack.ErrEncrypted`) and multi-volume archives (`name.part1.rar`, `.r00`, `name.7z.001`; `ErrMultiVolume`) are refused with a clear error. Sanity limits: `MaxEntrySize` (256 GiB per file), `MaxEntries` (200000). See "Archive fixtures" below.
 2. **Plan** (`pipeline.Make`): pure function over scanned files. Never touches the disk, so it doubles as the dry run.
 3. **Execute** (`pipeline.Execute`): runs the plan in order. Files that cleanup removes are **moved** to a trash folder (`_to_delete`), with a unique name if one already exists. Source NSPs of a merge are only trashed after that merge succeeds.
 
@@ -35,5 +35,43 @@ Limits / not verified (see `docs/xci-builder-research.md`):
 - Converted NCAs no longer match their fixed-key RSA header signature, their content ID (file name = hash prefix), or the hash recorded in the CNMT. Consoles need signature patches; installers that verify NCA hashes will flag converted NCAs.
 - Everything is tested only with synthetic random keys and fake NCAs/NSPs. Real files, real keys, emulators and console loading are untested.
 
+## Scan adapter and runner, `backend/library`
+`library.Run(ctx, Options, Deps) (*Report, error)` drives the whole pipeline for both the console and (later) the GUI:
+
+1. **Unpack** (if `Options.Unpack`): finds archives (first volumes only) in the scan folders, skipping trash folders. Plan mode only lists them (their contents are not in that plan; a warning says so). Apply mode unpacks each into its own folder; with cleanup on, a fully unpacked single-file archive is moved to the trash folder. Multi-volume sets stay where they are.
+2. **Scan**: `Deps.Scanner` (the app uses `library.DBScanner`, a fresh `db.LocalSwitchDBManager` scan that ignores the cached snapshot) gives a `ScanInput`; `library.Adapt` turns it into `[]pipeline.File`:
+   - every base/update/DLC record becomes a content of its physical file, so multi-content XCIs/NSPs come out as one file with several contents;
+   - files the scan only kept in `Skipped` as duplicates or older copies get their content from the `[titleid][vNNN]` tags in the file name, so cleanup can still move them (listed in `FromFileName`); without tags they are reported and left alone;
+   - all other scan diagnostics (unsupported, unrecognised, malformed) are kept as `skipped` entries with the scan's reason; split files (`.00`) are skipped; archives and `.part` files are left to their own stages;
+   - files inside trash folders are ignored (counted as `excluded_in_trash`);
+   - `.xci` files are inspected with `xcitool.Inspect` for trim savings; an unreadable header is a warning, the file is still used.
+   It also builds the Peanuts game list: per base title ID, `Version` = highest base/update version found in NSPs or XCIs, `HasBase`, name from the scan/catalog/overrides.
+3. **Plan**: `pipeline.Make`. Merged XCIs go beside the base NSP or into `output_folder`, named by `output_name_template`.
+4. **Preflight** (both modes; nothing is changed, except that apply mode probes each output folder with a temporary file it removes again). An action is `blocked` (and never runs) when: no keys/builder; an NSZ source; a source no longer exists; the output or `<output>.part` already exists; two merges would write the same file; the output folder is missing or not a folder (or not writable, apply mode); the estimated size (sum of the sources) plus 64 MiB does not fit the free space of the output volume; the trash folder is a file or is on another drive than the file to move. Actions that depend on a blocked action are blocked too.
+5. **Execute** (apply mode only): actions run one at a time through `pipeline.Execute`; a failed merge skips its source moves. Every removal is a move into the trash folder (default `_to_delete` inside the scan folder holding the file); nothing is deleted. Cancelling the context skips the remaining actions.
+6. **Rescan** (apply mode): the report's file counts, skipped list and Peanuts flags reflect the disk after the run.
+
+The `Report` (see `backend/library/report.go`) is JSON with stable snake_case fields: `mode`, `started_at`, `finished_at`, `folders`, `options`, `archives`, `actions` (`id`, `kind`, `sources`, `output`, `after`, `reason`, `status` = planned/blocked/done/failed/skipped, `blocked_reason`, `error`, `trash_dir`, `moved`, `bytes`), `skipped` (`path`, `reason`, `code`, `stage`), `space`, `peanuts` (`source`, `app_version`, `flags`, `version_mismatches`, `not_in_library`, `note`), `summary`, `warnings`, `errors`.
+
+## Console
+The pipeline runs instead of the normal console flow when `--plan`, `--apply` or `--peanuts-flags` is given (with `-m console`). It needs no network (the catalog download is skipped) unless `peanuts_refresh` is on.
+
+```text
+slm -m console --plan                      dry run with the settings' stages (default)
+slm -m console --apply                     run it; removed files go to _to_delete
+slm -m console --plan --merge=false --trim=false
+slm -m console --apply --keys "F:\keys\prod.keys" --output-name "{TITLE_NAME} [{TITLE_ID}][v{VERSION}]"
+slm -m console --peanuts-flags             scan + Peanuts Native check only
+slm -m console --plan --report-json report.json   (or - for stdout)
+```
+
+Other flags: `--unpack`, `--cleanup`, `--output-folder`, `--trash-folder`, `--peanuts-refresh`, plus the existing `-f` (library folder) and `-r`. Settings: `library_pipeline` in [settings.md](settings.md).
+
+## Peanuts Native cross-check
+`peanuts.LoadList(ctx, refresh, FetchOptions)` gives the list: with refresh off (default) the snapshot built into the binary; with refresh on, `peanuts.FetchList` downloads `peanuts_url` (15 s timeout, 8 MiB cap, validated), caches it as `peanuts-games.json` in the data folder, and on any failure falls back to that cache, then to the snapshot (the reason is in `peanuts.note`). Flags: `version-mismatch` (library version not among the supported builds; direction older/newer/different) and `not-in-library` (supported game with nothing in the library; on by default).
+
 ## Not done yet
-Scan adapter, console/GUI wiring, settings, rar/7z, real-file verification of the builder. See `RESUME.md`.
+GUI tab, real-file verification of the builder, rar/7z checks on real archives. The `library_pipeline` settings are not yet in the GUI form (a GUI save keeps them). See `RESUME.md`.
+
+## Archive fixtures
+`backend/archiveunpack/testdata/*.7z` were made with py7zr (`pip install py7zr`): `basic.7z` (Game/base.nsp, sub/upd.XCI, readme.txt, x/y/z.NSZ empty), `enc.7z` (content password `pw`), `encheader.7z` (header encrypted too). There is no offline RAR writer, so the tests build stored (uncompressed) RAR 2.9 and RAR 5 archives byte by byte (`rar4`/`rar5` in `rar_test.go`). Compressed RAR (LZ/PPMd) decoding is the library's own and is not covered by our tests; try a real `.rar` on a copy.
