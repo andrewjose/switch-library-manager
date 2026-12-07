@@ -15,7 +15,10 @@ func FixConsoleOutput() {
 		proc := syscall.MustLoadDLL("kernel32.dll").MustFindProc("AttachConsole")
 		r0, _, err0 := proc.Call(ATTACH_PARENT_PROCESS)
 
-		if r0 == 0 { // Allocation failed, probably process already has a console
+		if r0 == 0 && err0 == syscall.Errno(5) { // ERROR_ACCESS_DENIED: the process already has a console (go run, or a console-subsystem build), so stdout/stderr are usable as they are
+			return
+		}
+		if r0 == 0 { // Allocation failed for another reason
 			fmt.Printf("Could not allocate console: %s. Check build flags..", err0)
 			os.Exit(1)
 		}
