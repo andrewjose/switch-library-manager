@@ -88,6 +88,15 @@ type LocalSwitchFilesDB struct {
 	Skipped           map[ExtendedFileInfo]SkippedFile
 	CleanupCandidates []CleanupCandidate
 	NumFiles          int
+	// FileContents holds every content record read from each recognised
+	// file, including files that TitlesMap does not reference because they
+	// were recorded in Skipped as duplicates or older copies. It is keyed like
+	// Skipped and lists records whether they came from the file's metadata or
+	// from its file name. Files whose only diagnostic is a malformed-file
+	// reason are not included. Like CleanupCandidates it is transient: it is
+	// only set by a fresh scan (not by a cached snapshot read) and is never
+	// persisted.
+	FileContents map[ExtendedFileInfo]map[string]*switchfs.ContentMetaAttributes `json:"-"`
 }
 
 // CleanupCandidate is a scanned standalone file that is redundant with a
@@ -106,6 +115,7 @@ func (ldb *LocalSwitchDBManager) CreateLocalSwitchFilesDB(folders []string,
 	skipped := map[ExtendedFileInfo]SkippedFile{}
 	files := []ExtendedFileInfo{}
 	cleanupCandidates := []CleanupCandidate{}
+	var fileContents map[ExtendedFileInfo]map[string]*switchfs.ContentMetaAttributes
 
 	if !ignoreCache {
 		if err := ldb.db.GetEntry(DB_TABLE_LOCAL_LIBRARY, "files", &files); err != nil {
@@ -131,7 +141,7 @@ func (ldb *LocalSwitchDBManager) CreateLocalSwitchFilesDB(folders []string,
 			}
 		}
 
-		fileContents := ldb.processLocalFiles(files, progress, titles, skipped)
+		fileContents = ldb.processLocalFiles(files, progress, titles, skipped)
 		cleanupCandidates = buildCleanupCandidates(files, fileContents, titles, skipped)
 
 		if err := ldb.db.addEntries(DB_TABLE_LOCAL_LIBRARY, map[string]interface{}{
@@ -147,7 +157,7 @@ func (ldb *LocalSwitchDBManager) CreateLocalSwitchFilesDB(folders []string,
 		progress.UpdateProgress(len(files), len(files), "Complete")
 	}
 
-	return &LocalSwitchFilesDB{TitlesMap: titles, Skipped: skipped, CleanupCandidates: cleanupCandidates, NumFiles: len(files)}, nil
+	return &LocalSwitchFilesDB{TitlesMap: titles, Skipped: skipped, CleanupCandidates: cleanupCandidates, NumFiles: len(files), FileContents: fileContents}, nil
 }
 
 func scanFolder(folder string, recursive bool, files *[]ExtendedFileInfo, progress ProgressUpdater, seenFiles seenScanFiles) error {

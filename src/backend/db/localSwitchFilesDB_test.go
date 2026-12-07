@@ -402,3 +402,76 @@ func TestBuildCleanupCandidatesSkipsAliasOfReplacement(t *testing.T) {
 		t.Fatalf("cleanup candidates = %#v, want only the distinct copy", candidates)
 	}
 }
+
+func TestScanRecordsContentsOfDuplicateFiles(t *testing.T) {
+	// The library pipeline needs the contents of every recognised file,
+	// including duplicates that TitlesMap does not reference, to tell whether
+	// an NSP is already inside an XCI.
+	base := t.TempDir()
+	library := filepath.Join(base, "library")
+	if err := os.Mkdir(library, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	resetDBSettings(t, base, func(*settings.AppSettings) {})
+	// Use the filename fallback only: clear keys an earlier test loaded, or
+	// the synthetic files would be read as (malformed) NSPs.
+	if _, err := settings.InitSwitchKeys(filepath.Join(base, "no-keys")); err == nil {
+		t.Fatal("expected missing keys")
+	}
+	want := map[string]map[string]int{
+		"A [0100000000010000][v0].nsp":          {"0100000000010000": 0},
+		"A copy [0100000000010000][v0].nsp":     {"0100000000010000": 0},
+		"A [0100000000010800][v65536].nsp":      {"0100000000010800": 65536},
+		"A dup [0100000000010800][v65536].nsp":  {"0100000000010800": 65536},
+		"A old [0100000000010800][v0].nsp":      {"0100000000010800": 0},
+		"A DLC [0100000000011001][v0].nsp":      {"0100000000011001": 0},
+		"A DLC copy [0100000000011001][v0].nsp": {"0100000000011001": 0},
+	}
+	for name := range want {
+		if err := os.WriteFile(filepath.Join(library, name), []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(library, "notes.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := NewLocalSwitchDBManager(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	local, err := manager.CreateLocalSwitchFilesDB([]string{library}, nil, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(local.FileContents) != len(want) {
+		t.Fatalf("FileContents has %d files, want %d: %#v", len(local.FileContents), len(want), local.FileContents)
+	}
+	redundant := 0
+	for file, contents := range local.FileContents {
+		exp, ok := want[file.FileName]
+		if !ok || len(contents) != len(exp) {
+			t.Errorf("%s: contents %#v", file.FileName, contents)
+			continue
+		}
+		for id, v := range exp {
+			if m := contents[id]; m == nil || m.Version != v || m.TitleId != id {
+				t.Errorf("%s: record %s = %#v", file.FileName, id, m)
+			}
+		}
+		if s, ok := local.Skipped[file]; ok && (s.ReasonCode == REASON_DUPLICATE || s.ReasonCode == REASON_OLD_UPDATE) {
+			redundant++
+		}
+	}
+	if redundant != 4 {
+		t.Errorf("%d duplicate/old files in Skipped, want 4: %#v", redundant, local.Skipped)
+	}
+
+	cached, err := manager.CreateLocalSwitchFilesDB([]string{library}, nil, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cached.FileContents != nil {
+		t.Errorf("cached snapshot read returned FileContents %#v", cached.FileContents)
+	}
+}

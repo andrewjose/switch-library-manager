@@ -241,7 +241,7 @@ func Adapt(in ScanInput, opts AdaptOptions) ScanResult {
 				continue
 			}
 			res.Skipped = append(res.Skipped, SkippedFile{Path: s.Path, Stage: "scan", Code: s.Code,
-				Reason: firstLine(s.Reason) + "; no [titleid][vNNN] tags in the file name, so cleanup leaves it alone"})
+				Reason: firstLine(s.Reason) + "; its contents were not recorded and the file name has no [titleid][vNNN] tags, so cleanup leaves it alone (rescan to read its metadata)"})
 			continue
 		}
 		res.Skipped = append(res.Skipped, SkippedFile{Path: s.Path, Reason: firstLine(s.Reason), Code: s.Code, Stage: "scan"})

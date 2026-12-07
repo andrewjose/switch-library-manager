@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/trembon/switch-library-manager/backend/db"
+	"github.com/trembon/switch-library-manager/backend/pipeline"
 	"github.com/trembon/switch-library-manager/backend/switchfs"
 )
 
@@ -92,5 +93,58 @@ func TestFromLocalDBUsesCatalogNames(t *testing.T) {
 	titles := &db.SwitchTitlesDB{TitlesMap: map[string]*db.SwitchTitle{"0100000000040": {Attributes: db.TitleAttributes{Name: "Catalog"}}}}
 	if got := FromLocalDB(local, titles, nil).TitleNames["0100000000040000"]; got != "Catalog" {
 		t.Fatalf("name %q", got)
+	}
+}
+
+// Andrew's 2026-12-06 run: base.nsp, update.nsp and graze-test.xci (built
+// from those two) with no name tags. The scan keeps the base from base.nsp,
+// the update from the XCI, and lists update.nsp and the XCI as duplicates.
+// With FileContents the plan trashes both NSPs and merges nothing.
+func TestFromLocalDBUsesFileContentsForDuplicates(t *testing.T) {
+	dir := t.TempDir()
+	baseNSP := info(dir, "base.nsp", 90)
+	updNSP := info(dir, "update.nsp", 20)
+	xci := info(dir, "graze-test.xci", 110)
+	meta := func(id string, v int) *switchfs.ContentMetaAttributes {
+		return &switchfs.ContentMetaAttributes{TitleId: id, Version: v}
+	}
+	local := &db.LocalSwitchFilesDB{
+		TitlesMap: map[string]*db.SwitchGameFiles{
+			"0100000000010": {
+				File:      db.SwitchFileInfo{ExtendedInfo: baseNSP, Metadata: meta("0100000000010000", 0)},
+				BaseExist: true,
+				Updates:   map[int]db.SwitchFileInfo{65536: {ExtendedInfo: xci, Metadata: meta("0100000000010800", 65536)}},
+				Dlc:       map[string]db.SwitchFileInfo{},
+			},
+		},
+		Skipped: map[db.ExtendedFileInfo]db.SkippedFile{
+			xci:    {ReasonCode: db.REASON_DUPLICATE, ReasonText: "duplicate base file\nx"},
+			updNSP: {ReasonCode: db.REASON_DUPLICATE, ReasonText: "duplicate update file\nx"},
+		},
+		FileContents: map[db.ExtendedFileInfo]map[string]*switchfs.ContentMetaAttributes{
+			baseNSP: {"0100000000010000": meta("0100000000010000", 0)},
+			updNSP:  {"0100000000010800": meta("0100000000010800", 65536)},
+			xci:     {"0100000000010000": meta("0100000000010000", 0), "0100000000010800": meta("0100000000010800", 65536)},
+		},
+	}
+	res := Adapt(FromLocalDB(local, nil, nil), AdaptOptions{})
+	if len(res.Skipped) != 0 || len(res.FromFileName) != 0 || len(res.Files) != 3 {
+		t.Fatalf("adapt %+v", res)
+	}
+	plan := pipeline.Make(res.Files, pipeline.Options{Merge: true, Cleanup: true, Trim: true})
+	var got []string
+	for _, a := range plan.Actions {
+		got = append(got, string(a.Kind)+" "+filepath.Base(a.Sources[0]))
+	}
+	if strings.Join(got, "; ") != "trash base.nsp; trash update.nsp" || len(plan.Skipped) != 0 {
+		t.Fatalf("plan %v skipped %+v", got, plan.Skipped)
+	}
+
+	// The old behaviour (no FileContents, e.g. a cached snapshot): update.nsp
+	// is reported, not guessed.
+	local.FileContents = nil
+	res = Adapt(FromLocalDB(local, nil, nil), AdaptOptions{})
+	if len(res.Skipped) != 1 || filepath.Base(res.Skipped[0].Path) != "update.nsp" {
+		t.Fatalf("skipped %+v", res.Skipped)
 	}
 }

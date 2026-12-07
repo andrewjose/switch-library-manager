@@ -101,7 +101,7 @@ func WriteText(w io.Writer, r *Report, o TextOptions) error {
 	}
 
 	s := r.Summary
-	p.f("\nSummary: %d files (%d NSP/NSZ, %d XCI/XCZ), %d games, %d skipped", s.Files, s.NSPs, s.XCIs, s.Games, s.Skipped)
+	p.f("\nSummary: %d files (%d NSP/NSZ, %d XCI/XCZ), %d game(s), %d skipped", s.Files, s.NSPs, s.XCIs, s.Games, s.Skipped)
 	if s.Excluded > 0 {
 		p.f(", %d in trash folders ignored", s.Excluded)
 	}

@@ -145,13 +145,20 @@ func Make(files []File, opts Options) Plan {
 		}
 	}
 
-	// Highest version of each title ID that an XCI already provides.
+	// Highest version of each title ID that an XCI already provides, and the
+	// first XCI (by path) holding each base game.
 	inXCI := map[string]uint32{}
+	baseXCI := map[string]string{}
 	for _, x := range xcis {
 		for _, c := range x.Contents {
 			id := normID(c.TitleID)
 			if v, ok := inXCI[id]; !ok || c.Version > v {
 				inXCI[id] = c.Version
+			}
+			if strings.EqualFold(c.Type, "BASE") {
+				if _, ok := baseXCI[id]; !ok {
+					baseXCI[id] = x.Path
+				}
 			}
 		}
 	}
@@ -265,8 +272,15 @@ func Make(files []File, opts Options) Plan {
 				}
 			}
 			if basePath == "" {
+				reason := "base game NSP missing; cannot build an XCI for " + b
+				if x, ok := baseXCI[b]; ok {
+					// The game is already an XCI that lacks this content (or
+					// holds an older version). The builder only takes NSPs, so
+					// it cannot add to that XCI; keep the NSP.
+					reason = "not in the game's XCI " + filepath.Base(x) + " (or the XCI has an older version); adding an update or DLC to an existing XCI is not supported, so this NSP is kept"
+				}
 				for _, n := range g.nsps {
-					skip(n.Path, "base game NSP missing; cannot build an XCI for "+b)
+					skip(n.Path, reason)
 				}
 				continue
 			}

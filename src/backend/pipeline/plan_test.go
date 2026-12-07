@@ -171,3 +171,29 @@ func TestPlanIsDeterministic(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanKeepsContentMissingFromExistingXCI(t *testing.T) {
+	files := []File{
+		nsp("/l/base.nsp", c(base1, "BASE", 0)),
+		nsp("/l/update.nsp", c(upd1, "UPD", 65536)),
+		nsp("/l/dlc.nsp", c(dlc1, "DLC", 0)),
+		xci("/l/game.xci", 0, c(base1, "BASE", 0), c(upd1, "UPD", 65536)),
+	}
+	p := Make(files, Options{Merge: true, Cleanup: true, Trim: true})
+	if len(find(p, ActionMerge)) != 0 || len(find(p, ActionTrash)) != 2 {
+		t.Fatalf("actions %+v", p.Actions)
+	}
+	for _, a := range find(p, ActionTrash) {
+		if a.Sources[0] == "/l/dlc.nsp" {
+			t.Fatal("DLC trashed")
+		}
+	}
+	if len(p.Skipped) != 1 || p.Skipped[0].Path != "/l/dlc.nsp" || !strings.Contains(p.Skipped[0].Reason, "game.xci") {
+		t.Fatalf("skipped %+v", p.Skipped)
+	}
+	// Without an XCI for the game the old message stays.
+	p = Make([]File{nsp("/l/dlc.nsp", c(dlc1, "DLC", 0))}, Options{Merge: true})
+	if len(p.Skipped) != 1 || !strings.Contains(p.Skipped[0].Reason, "base game NSP missing") {
+		t.Fatalf("skipped %+v", p.Skipped)
+	}
+}

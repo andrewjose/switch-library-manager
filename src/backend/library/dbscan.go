@@ -3,6 +3,7 @@ package library
 import (
 	"errors"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -58,9 +59,14 @@ func ReasonCode(code int) string {
 
 // FromLocalDB converts the application's scan into a ScanInput. Every base,
 // update and DLC record becomes an entry (multi-content files therefore give
-// several entries with one path); every Skipped diagnostic is kept, and
-// duplicates/older copies are marked Redundant so cleanup can still move
-// them. titles and overrides may be nil.
+// several entries with one path). When the scan recorded per-file contents
+// (local.FileContents, set by every fresh scan), every record of every
+// recognised file becomes an entry too, so files the scan only listed in
+// Skipped as duplicates or older copies keep their real contents even
+// without [titleid][vNNN] tags in the name. Every Skipped diagnostic is kept,
+// and duplicates/older copies are marked Redundant; the file-name fallback in
+// Adapt only matters for files without recorded contents (a cached snapshot).
+// titles and overrides may be nil.
 func FromLocalDB(local *db.LocalSwitchFilesDB, titles *db.SwitchTitlesDB, overrides map[string]string) ScanInput {
 	in := ScanInput{TitleNames: map[string]string{}}
 	if local == nil {
@@ -76,6 +82,24 @@ func FromLocalDB(local *db.LocalSwitchFilesDB, titles *db.SwitchTitlesDB, overri
 			TitleID: f.Metadata.TitleId,
 			Version: f.Metadata.Version,
 		})
+	}
+	files := make([]db.ExtendedFileInfo, 0, len(local.FileContents))
+	for file := range local.FileContents {
+		files = append(files, file)
+	}
+	sort.Slice(files, func(i, j int) bool {
+		return filepath.Join(files[i].BaseFolder, files[i].FileName) < filepath.Join(files[j].BaseFolder, files[j].FileName)
+	})
+	for _, file := range files {
+		contents := local.FileContents[file]
+		ids := make([]string, 0, len(contents))
+		for id := range contents {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		for _, id := range ids {
+			add(db.SwitchFileInfo{ExtendedInfo: file, Metadata: contents[id]})
+		}
 	}
 	for prefix, game := range local.TitlesMap {
 		if game == nil {

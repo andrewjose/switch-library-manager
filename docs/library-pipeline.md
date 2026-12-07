@@ -14,6 +14,7 @@ Everything runs locally; no external tools and no network are needed for these s
 - An NSP is *covered* when an XCI holds every title it contains at an equal or higher version. If the XCI's update is older than the NSP's, the NSP is **kept**.
 - Of exact duplicates, the lexicographically first path is kept. Older updates are trashed once a newer one exists.
 - A merge needs a base NSP; groups without one are reported, not guessed. Per title ID the highest version is used.
+- If the game is already an XCI, NSPs it does not cover (a DLC the XCI lacks, or an update newer than the XCI's) are **kept** and reported ("adding an update or DLC to an existing XCI is not supported"): the builder only takes NSPs, so it cannot extend an XCI, and the covered base/update NSPs are trashed, so no merge happens. Example: base+update+DLC NSPs and an XCI with base+update -> trash base and update NSPs, keep the DLC NSP. To get one XCI with the DLC, move the XCI out of the scan folder and plan again (it then merges the NSPs).
 - Files spanning several games, with no readable metadata, or with an invalid title ID are skipped with a reason.
 - Untrimmed XCIs get a trim action.
 
@@ -41,7 +42,8 @@ Limits / not verified (see `docs/xci-builder-research.md`):
 1. **Unpack** (if `Options.Unpack`): finds archives (first volumes only) in the scan folders, skipping trash folders. Plan mode only lists them (their contents are not in that plan; a warning says so). Apply mode unpacks each into its own folder; with cleanup on, a fully unpacked single-file archive is moved to the trash folder. Multi-volume sets stay where they are.
 2. **Scan**: `Deps.Scanner` (the app uses `library.DBScanner`, a fresh `db.LocalSwitchDBManager` scan that ignores the cached snapshot) gives a `ScanInput`; `library.Adapt` turns it into `[]pipeline.File`:
    - every base/update/DLC record becomes a content of its physical file, so multi-content XCIs/NSPs come out as one file with several contents;
-   - files the scan only kept in `Skipped` as duplicates or older copies get their content from the `[titleid][vNNN]` tags in the file name, so cleanup can still move them (listed in `FromFileName`); without tags they are reported and left alone;
+   - every recognised file gets its own full contents from `db.LocalSwitchFilesDB.FileContents` (set by each fresh scan, never persisted), including files the scan only kept in `Skipped` as duplicates or older copies. The scan's `TitlesMap` keeps one file per title/version, so without this an untagged `update.nsp` that duplicates the update inside an XCI lost its contents and the plan merged `base.nsp` into a second XCI (Andrew's Graze Counter run, 2026-12-06);
+   - only when a file has no recorded contents (a cached snapshot) do duplicates/older copies fall back to the `[titleid][vNNN]` tags in the file name (listed in `FromFileName`); without tags they are reported ("contents were not recorded ... rescan") and left alone;
    - all other scan diagnostics (unsupported, unrecognised, malformed) are kept as `skipped` entries with the scan's reason; split files (`.00`) are skipped; archives and `.part` files are left to their own stages;
    - files inside trash folders are ignored (counted as `excluded_in_trash`);
    - `.xci` files are inspected with `xcitool.Inspect` for trim savings; an unreadable header is a warning, the file is still used.
