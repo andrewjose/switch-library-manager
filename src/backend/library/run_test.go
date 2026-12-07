@@ -554,6 +554,9 @@ func TestRunPeanuts(t *testing.T) {
 	if p == nil || p.VersionMismatches != 1 || p.NotInLibrary != len(list.Entries)-1 || p.Note != "n" || p.Source != "snapshot" {
 		t.Fatalf("%+v", p)
 	}
+	if len(p.SupportedInLibrary) != 1 || p.SupportedInLibrary[0] != strings.ToUpper(e.TitleID) {
+		t.Errorf("supported_in_library %v", p.SupportedInLibrary)
+	}
 	f := p.Flags[0]
 	if f.Kind != "version-mismatch" || f.Have != 999999 || f.TitleID != strings.ToUpper(e.TitleID) || f.Direction != "newer" || len(f.Supported) == 0 {
 		t.Errorf("%+v", f)

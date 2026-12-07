@@ -460,6 +460,12 @@
               {{if peanuts && peanuts.enabled}}
               <div class="peanuts-bar">
                 <span class="peanuts-status" role="status">{{>peanuts.status}}</span>
+                {{if peanuts.supported.size}}
+                <div class="form-check form-switch peanuts-filter">
+                  <input class="form-check-input" type="checkbox" id="library-peanuts-supported-filter" {{if peanutsSupportedOnly}}checked{{/if}}>
+                  <label class="form-check-label" for="library-peanuts-supported-filter">Supported in Peanuts ({{:peanuts.supported.size}})</label>
+                </div>
+                {{/if}}
                 {{if peanuts.mismatches.length}}
                 <div class="form-check form-switch peanuts-filter">
                   <input class="form-check-input" type="checkbox" id="library-peanuts-filter" {{if peanutsOnly}}checked{{/if}}>

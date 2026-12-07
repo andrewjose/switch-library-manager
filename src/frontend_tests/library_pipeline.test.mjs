@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 import {
     PIPELINE_DEFAULTS, buildsText, defaultRunOptions, formatBytes, hasWork, peanutsBadgeHtml, peanutsExportText,
-    peanutsFlagFor, peanutsTooltip, peanutsView, pipelineSettings, planSummary, resultsView, trashFolders, unpackableArchives
+    peanutsFlagFor, peanutsTooltip, peanutsView, pipelineSettings, planSummary, resultsView, trashFolders, unpackableArchives, peanutsRowMatches
 } from "../frontend/library_pipeline.js";
 
 const fixtures = JSON.parse(await readFile(new URL("./ui/pipeline_fixtures.json", import.meta.url), "utf8"));
@@ -110,6 +110,11 @@ test("pipeline templates render plan results with escaped paths", async () => {
     assert.match(withFlags, /Peanuts mismatch \(1\)/);
     assert.match(withFlags, /Supported by Peanuts but not in library \(2\)/);
     assert.match(withFlags, /Fern Fables/);
+    assert.doesNotMatch(withFlags, /Supported in Peanuts/);
+    const supportedView = peanutsView({...fixtures.peanuts, supported_in_library: ["0100000000010000", "0100000000020000"]});
+    const withSupported = libraryTemplate.render({...data, peanuts: supportedView, peanutsSupportedOnly: true});
+    assert.match(withSupported, /id="library-peanuts-supported-filter" checked/);
+    assert.match(withSupported, /Supported in Peanuts \(2\)/);
     const without = libraryTemplate.render({...data, peanuts: peanutsView(null)});
     assert.doesNotMatch(without, /Peanuts/);
 });
@@ -128,4 +133,21 @@ test("archives already in the library are not counted as work", () => {
     const onlySkipped = { actions: [], archives: [report.archives[0]] };
     assert.equal(hasWork(onlySkipped), false);
     assert.equal(unpackableArchives(null).length, 0);
+});
+
+test("Peanuts library filters combine", () => {
+    const view = peanutsView({
+        source: "snapshot", app_version: "1",
+        supported_in_library: ["0100000000010000", "0100000000020000"],
+        flags: [{kind: "version-mismatch", title_id: "0100000000020000", supported: [], have: 0}]
+    });
+    const row = id => ({titleId: id});
+    assert.equal(peanutsRowMatches(view, row("0100000000030000"), false, false), true);
+    assert.equal(peanutsRowMatches(view, row("0100000000030000"), false, true), false);
+    assert.equal(peanutsRowMatches(view, row("0100000000010000"), false, true), true);
+    assert.equal(peanutsRowMatches(view, row("0100000000010000"), true, false), false);
+    assert.equal(peanutsRowMatches(view, row("0100000000020000"), true, true), true);
+    assert.equal(peanutsRowMatches(view, row("0100000000020000".toLowerCase()), false, true), true);
+    assert.equal(peanutsRowMatches(peanutsView(null), row("x"), false, true), false);
+    assert.equal(peanutsView(null).supported.size, 0);
 });

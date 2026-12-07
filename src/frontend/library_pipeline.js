@@ -49,7 +49,7 @@ export function buildsText(builds) {
 // list get none.
 export function peanutsView(report) {
     if (!report) {
-        return {enabled: false, status: "", mismatches: [], missing: [], byTitle: new Map()};
+        return {enabled: false, status: "", mismatches: [], missing: [], byTitle: new Map(), supported: new Set()};
     }
     const flags = Array.isArray(report.flags) ? report.flags : [];
     const mismatches = flags.filter(flag => flag.kind === "version-mismatch");
@@ -59,7 +59,16 @@ export function peanutsView(report) {
     let status = "Peanuts list: " + (SOURCE_LABELS[report.source] || report.source || "unknown") +
         ", " + (report.app_version || "unknown version");
     if (report.note) status += " (" + report.note + ")";
-    return {enabled: true, status, mismatches, missing, byTitle};
+    const supported = new Set((report.supported_in_library || []).map(id => String(id).toUpperCase()));
+    return {enabled: true, status, mismatches, missing, byTitle, supported};
+}
+
+// Row filter for the Library tab: each switch narrows the list further.
+export function peanutsRowMatches(view, data, mismatchOnly, supportedOnly) {
+    const id = String(data && data.titleId || "").toUpperCase();
+    if (mismatchOnly && !(view && view.byTitle && view.byTitle.has(id))) return false;
+    if (supportedOnly && !(view && view.supported && view.supported.has(id))) return false;
+    return true;
 }
 
 export function peanutsFlagFor(view, titleId) {

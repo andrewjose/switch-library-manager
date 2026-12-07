@@ -46,6 +46,7 @@ import {
     hasWork,
     peanutsBadgeHtml,
     peanutsView,
+    peanutsRowMatches,
     pipelineSettings,
     planSummary,
     resultsView,
@@ -99,6 +100,7 @@ $(function () {
         peanuts: null,
         peanutsView: peanutsView(null),
         peanutsOnly: false,
+        peanutsSupportedOnly: false,
         // Library pipeline tab: per-run choices, last result and error.
         pipelineOptions: undefined,
         pipelineResult: undefined,
@@ -1259,6 +1261,7 @@ $(function () {
             state.peanuts = report || null;
             state.peanutsView = peanutsView(state.peanuts);
             if (!state.peanutsView.mismatches.length) state.peanutsOnly = false;
+            if (!state.peanutsView.supported.size) state.peanutsSupportedOnly = false;
         }
 
         function loadPeanutsFlags() {
@@ -1672,7 +1675,8 @@ $(function () {
                         num_files:state.library ? state.library.num_files : 0,
                         keys:state.keys,
                         peanuts: state.peanutsView,
-                        peanutsOnly: state.peanutsOnly
+                        peanutsOnly: state.peanutsOnly,
+                        peanutsSupportedOnly: state.peanutsSupportedOnly
                     })
                 $(target).html(html);
                 if (libraryData.length) {
@@ -1692,7 +1696,7 @@ $(function () {
                         ...FIT_TO_WINDOW,
                         tableBuilt: function () {
                             refitColumnsOnResize(this);
-                            if (state.peanutsOnly && peanutsFlags && peanutsFlags.size) this.setFilter(peanutsRowFilter);
+                            if (state.peanutsOnly || state.peanutsSupportedOnly) this.setFilter(peanutsRowFilter);
                         },
                         data: libraryData,
                         columns: [
@@ -1935,15 +1939,23 @@ $(function () {
         });
 
         function peanutsRowFilter(data) {
-            return Boolean(state.peanutsView?.byTitle?.has(String(data.titleId || "").toUpperCase()));
+            return peanutsRowMatches(state.peanutsView, data, state.peanutsOnly, state.peanutsSupportedOnly);
+        }
+
+        function applyPeanutsFilters() {
+            if (!currTable || currTableExportKind !== "games") return;
+            if (state.peanutsOnly || state.peanutsSupportedOnly) currTable.setFilter(peanutsRowFilter);
+            else currTable.clearFilter();
         }
 
         $("body").on("change", "#library-peanuts-filter", e => {
             state.peanutsOnly = e.currentTarget.checked;
-            if (currTable && currTableExportKind === "games") {
-                if (state.peanutsOnly) currTable.setFilter(peanutsRowFilter);
-                else currTable.clearFilter();
-            }
+            applyPeanutsFilters();
+        });
+
+        $("body").on("change", "#library-peanuts-supported-filter", e => {
+            state.peanutsSupportedOnly = e.currentTarget.checked;
+            applyPeanutsFilters();
         });
 
         function pipelineFolders() {

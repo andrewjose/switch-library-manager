@@ -1,6 +1,8 @@
 package library
 
 import (
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/trembon/switch-library-manager/backend/peanuts"
@@ -112,6 +114,9 @@ type PeanutsReport struct {
 	NotInLibrary      int `json:"not_in_library"`
 	// Note explains a fallback (for example a failed refresh).
 	Note string `json:"note,omitempty"`
+	// SupportedInLibrary lists the upper-case base title IDs of library games
+	// that are on the Peanuts list (matching version or not).
+	SupportedInLibrary []string `json:"supported_in_library,omitempty"`
 }
 
 // PeanutsFlag is the JSON form of peanuts.Flag.
@@ -180,6 +185,15 @@ func CheckPeanuts(list *peanuts.List, source string, games []peanuts.Game, inclu
 	}
 	flags := PeanutsFlags(list.Compare(games, includeMissing))
 	r := &PeanutsReport{Source: source, AppVersion: list.AppVersion, Flags: flags}
+	seen := map[string]bool{}
+	for _, g := range games {
+		id := strings.ToUpper(g.TitleID)
+		if _, ok := list.Lookup(id); ok && !seen[id] {
+			seen[id] = true
+			r.SupportedInLibrary = append(r.SupportedInLibrary, id)
+		}
+	}
+	sort.Strings(r.SupportedInLibrary)
 	for _, f := range flags {
 		if f.Kind == string(peanuts.NotInLibrary) {
 			r.NotInLibrary++
