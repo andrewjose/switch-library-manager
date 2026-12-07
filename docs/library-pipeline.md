@@ -108,3 +108,18 @@ Plan lists every action; Apply can run only some of them.
 - **GUI:** after Plan, each runnable action has a checkbox (all ticked), plus **Tick all** / **Untick all**. A merge and the moves that wait for it go together: unticking a merge unticks its moves, ticking a move ticks its merge, ticking a merge ticks its moves; a move can be unticked on its own (the merge then keeps the sources in place). **Apply** plans again, keeps only the actions that are still in the new plan *and* were ticked (an action that was not in the earlier plan stays unticked), asks for confirmation with a summary of just those actions ("N actions left out"), and runs them. Archives are not selectable: they are unpacked first when "Unpack archives" is on.
 - **Console:** `--only "<text>"` (with `--plan` or `--apply`) keeps the actions whose sources or output mention the text (a game name, folder, or a 16-digit title ID, which also matches its update and DLC IDs), together with the merge they wait for and the moves that wait for a selected merge. Other actions are reported as `skipped` with the reason "not selected" in a plan too, so the dry run shows exactly what a selected apply would do. Example: `slm -m console --plan --only "Kirby and the Forgotten Land"`.
 - **Report/JSON:** every action has a stable `key` (`kind|output|sources...`); `LibraryPipelineRunOptions.selected_actions` (null = all, `[]` = none) and `library.Options.Selected` / `Options.Only` carry the choice. Deselected actions are not preflight-checked and do not count toward the free-space check.
+
+## Run logs and undo
+
+Every apply run (console `--apply` or the GUI Apply button) writes a log set to
+`pipeline-logs/` inside the application's data folder (the folder that holds
+`settings.json`), even when the run fails before it has a report:
+
+- `apply-<date>-<time>.log`: the full text report and any run error.
+- `apply-<date>-<time>.json`: the same report as `--report-json`.
+- `apply-<date>-<time>.undo.tsv`: one `trashed path<TAB>original path` line per
+  file moved to the trash folder, so anything can be put back.
+
+Plans change nothing and are not logged. The console prints `Run log saved:
+<path>`; the GUI adds the path to the run's warnings.
+

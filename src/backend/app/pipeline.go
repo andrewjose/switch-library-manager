@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -156,6 +157,15 @@ func (a *App) runLibraryPipeline(options LibraryPipelineRunOptions, apply bool) 
 		// state in step with it.
 		a.state.localDB = scanner.Last
 		a.state.organizationIssues = nil
+	}
+	if apply {
+		// Keep a record of every apply run, successful or not.
+		logPath, logErr := library.WriteRunLog(filepath.Join(a.baseFolder, library.RunLogDirName), report, runErr)
+		if logErr != nil {
+			notes = append(notes, logErr.Error())
+		} else if logPath != "" {
+			notes = append(notes, "run log saved to "+logPath)
+		}
 	}
 	if runErr != nil {
 		return LibraryPipelineResult{}, runErr

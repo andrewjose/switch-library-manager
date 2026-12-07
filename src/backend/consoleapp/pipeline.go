@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/trembon/switch-library-manager/backend/console"
@@ -156,6 +157,16 @@ func (c *Console) runPipelineTo(out io.Writer, settingsObj *settings.AppSettings
 	}
 
 	report, err := library.Run(context.Background(), req.Options, deps)
+	if req.Options.Apply {
+		// Keep a record of every apply run, successful or not.
+		logPath, logErr := library.WriteRunLog(filepath.Join(c.baseFolder, library.RunLogDirName), report, err)
+		switch {
+		case logErr != nil:
+			fmt.Fprintf(out, "NOTE: %v\n", logErr)
+		case logPath != "":
+			fmt.Fprintf(out, "Run log saved: %s\n", logPath)
+		}
+	}
 	if err != nil {
 		return err
 	}
