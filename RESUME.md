@@ -35,6 +35,7 @@ _Last updated 2026-12-06 18:25 PT by Claude chat (reviewed builder)._
 - Tracker rule: update `E:\Projects\_PROJECT-TRACKER.md` + online sheet before any handoff.
 
 ## PROGRESS LOG
+- 2026-12-06 18:30: `go test ./backend/xcibuild/...` ok on Go 1.27.4 Windows (Andrew, 32 s). Added `src/cmd/slm-xci` (manual real-file check: `-plan` / `-out`). Test copies: `E:\Projects\Switch Library Manager\testdata\graze-counter\{base,update}.nsp` (Graze Counter GM base + 1.0.2 update, copies; originals untouched in F:\Switch stuff\NSP\todo). Keys are read in place from `F:\Switch stuff\Tools & Utilities\bin\prod.keys` (never copied into the repo or testdata).
 - 2026-12-06 18:25: reviewed the builder agent's work: re-ran gofmt/vet/`go test -race -cover` in the scratch module, all pass (xcibuild 92.7%); fixed commit trailers; pushed.
 - 2026-12-06 18:09: Andrew cloned the branch to E:\Projects\Switch Library Manager\repo and ran `go test ./backend/xcitool/... ./backend/archiveunpack/... ./backend/pipeline/...` with Go 1.27.4 (Windows): all ok. Git, Go, Node installed via winget.
 - 2026-12-06 (builder session): tests done: synthetic round trip (xcitool.Inspect/ReadHfs0, all HFS0 + card hashes, byte-identical copies, converted NCAs decrypt via key area), title-key inverse, malformed/truncated input, no overwrite, pipeline.Execute integration; xcibuild 92.7% coverage (commit 3e304dd). Docs updated.
