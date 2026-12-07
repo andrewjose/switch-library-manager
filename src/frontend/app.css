@@ -213,10 +213,12 @@ body {
     right: 0.75rem;
 }
 
+#pipeline .container,
 #organize .container {
     max-width: 60rem;
 }
 
+#pipeline .organization-section,
 #organize .organization-section {
     margin-bottom: 1rem;
     padding: 1.25rem;
@@ -248,6 +250,7 @@ body {
     font-weight: 600;
 }
 
+#pipeline .organization-section h4,
 #organize .organization-section h4 {
     margin-bottom: 1rem;
 }
@@ -278,12 +281,14 @@ body {
     color: var(--bs-body-color);
 }
 
+#pipeline .organization-actions,
 #organize .organization-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
 }
 
+#pipeline .organization-section p:last-child,
 #organize .organization-section p:last-child {
     margin-bottom: 0;
 }
@@ -940,6 +945,7 @@ body {
         padding-left: 0.5rem;
     }
 
+    #pipeline .organization-section,
     #organize .organization-section {
         padding: 0.75rem;
     }
@@ -1016,3 +1022,97 @@ body {
 .game-details-name-line h1 { min-width: 0; }
 .game-name-edit { flex: 0 0 auto; padding: 5px; line-height: 1; }
 .game-name-edit svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+
+/* Library pipeline tab */
+.pipeline-cancel-action {
+    margin-top: 1rem;
+}
+
+.pipeline-cancel-action[hidden] {
+    display: none;
+}
+
+.pipeline-folders {
+    margin-bottom: 0.75rem;
+    overflow-wrap: anywhere;
+}
+
+.pipeline-stages {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+}
+
+.pipeline-results code,
+.peanuts-missing code {
+    overflow-wrap: anywhere;
+}
+
+.pipeline-headline {
+    font-weight: 600;
+}
+
+.pipeline-note {
+    color: var(--bs-danger-text-emphasis);
+    font-size: 0.875rem;
+}
+
+.pipeline-trash {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.pipeline-skipped summary,
+.peanuts-missing summary {
+    cursor: pointer;
+}
+
+/* Peanuts Native flags on the Library tab */
+.peanuts-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1.5rem;
+    margin: 0.5rem 0;
+    color: var(--bs-secondary-color);
+    font-size: 0.875rem;
+}
+
+.peanuts-filter {
+    margin: 0;
+}
+
+.peanuts-badge {
+    font-size: 0.7rem;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.peanuts-badge.peanuts-older {
+    background: var(--bs-warning);
+    color: #000;
+}
+
+.peanuts-badge.peanuts-newer,
+.peanuts-badge.peanuts-different {
+    background: var(--bs-info);
+    color: #000;
+}
+
+.peanuts-missing {
+    margin: 1rem 0;
+}
+
+#pipeline .pipeline-results table {
+    --bs-table-bg: transparent;
+}
+
+/* Eight tabs: tighten the tab padding before the bar has to scroll. */
+@media (max-width: 960px) {
+    .app-nav .nav-link {
+        padding-right: 0.55rem;
+        padding-left: 0.55rem;
+    }
+}

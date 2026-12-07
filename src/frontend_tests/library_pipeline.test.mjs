@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import test from "node:test";
+import vm from "node:vm";
+import {
+    PIPELINE_DEFAULTS, buildsText, defaultRunOptions, formatBytes, hasWork, peanutsBadgeHtml, peanutsExportText,
+    peanutsFlagFor, peanutsTooltip, peanutsView, pipelineSettings, planSummary, resultsView, trashFolders
+} from "../frontend/library_pipeline.js";
+
+const fixtures = JSON.parse(await readFile(new URL("./ui/pipeline_fixtures.json", import.meta.url), "utf8"));
+
+test("pipeline defaults match the Go settings defaults", () => {
+    assert.deepEqual({...PIPELINE_DEFAULTS}, fixtures.pipelineSettings);
+    assert.deepEqual(pipelineSettings({}), fixtures.pipelineSettings);
+    const saved = pipelineSettings({library_pipeline: {...fixtures.pipelineSettings, trim: false, keys_path: "/keys"}});
+    assert.equal(saved.trim, false);
+    assert.deepEqual(defaultRunOptions({library_pipeline: saved}),
+        {unpack: true, merge: true, cleanup: true, trim: false, keys_path: "/keys", output_folder: ""});
+});
+
+test("Peanuts view badges only version mismatches and lists missing games separately", () => {
+    const view = peanutsView(fixtures.peanuts);
+    assert.equal(view.enabled, true);
+    assert.equal(view.status, "Peanuts list: built-in snapshot, 0.1.11");
+    assert.equal(view.mismatches.length, 1);
+    assert.deepEqual(view.missing.map(flag => [flag.name, flag.supportedText]),
+        [["Elm Expedition", "v0"], ["Fern Fables", "v196608 (1.3.0)"]]);
+    // Case-insensitive lookup; games not on the list and missing games get no badge.
+    assert.equal(peanutsFlagFor(view, "0100000000010000").name, "Amber Adventure");
+    assert.equal(peanutsFlagFor(view, "0100000000030000"), undefined);
+    assert.equal(peanutsFlagFor(view, "0100000000050000"), undefined);
+    assert.equal(peanutsFlagFor(view, ""), undefined);
+
+    const disabled = peanutsView(null);
+    assert.equal(disabled.enabled, false);
+    assert.equal(peanutsFlagFor(disabled, "0100000000010000"), undefined);
+    assert.match(peanutsView({...fixtures.peanuts, source: "remote", note: "cache was stale"}).status,
+        /downloaded, 0\.1\.11 \(cache was stale\)/);
+});
+
+test("badge tooltip says your version, the supported versions and what to do", () => {
+    const flag = fixtures.peanuts.flags[0];
+    assert.equal(peanutsTooltip(flag),
+        "Peanuts Native: your version v65536; supported v131072 (1.0.2). Your version is older than every supported version: update this game.");
+    const html = peanutsBadgeHtml(flag);
+    assert.match(html, /class="badge peanuts-badge peanuts-older"/);
+    assert.match(html, />Peanuts: update<\/span>$/);
+    assert.match(peanutsBadgeHtml({...flag, direction: "newer"}), /Peanuts: too new/);
+    assert.match(peanutsTooltip({...flag, direction: "different"}), /matches none of them/);
+    assert.equal(peanutsBadgeHtml(undefined), "");
+    assert.match(peanutsBadgeHtml({...flag, name: "<b>", supported: [{number: 1, display: '"x"'}]}), /&quot;x&quot;/);
+    assert.equal(peanutsExportText(flag), "Peanuts: update (v65536; supported v131072 (1.0.2))");
+    assert.equal(buildsText([]), "none listed");
+});
+
+test("plan summary counts runnable work and states the trash folder", () => {
+    const report = fixtures.plan.report;
+    assert.equal(hasWork(report), true);
+    assert.equal(hasWork(fixtures.emptyPlan.report), false);
+    assert.equal(hasWork(null), false);
+    const summary = planSummary(report, "_to_delete");
+    assert.match(summary, /^1 archive unpacked first/);
+    assert.match(summary, /1 merge into XCI \(about 4\.0 GiB to write\)/);
+    assert.match(summary, /0 trims/);
+    assert.match(summary, /2 files moved to _to_delete/);
+    assert.match(summary, /1 blocked action will not run/);
+    const tight = {...report, space: [{dir: "/full", known: true, ok: false}]};
+    assert.match(planSummary(tight), /Not enough free space in: \/full/);
+});
+
+test("results view, trash folders and sizes", () => {
+    const plan = resultsView(fixtures.plan.report, "_to_delete");
+    assert.equal(plan.apply, false);
+    assert.match(plan.headline, /^Plan \(dry run, nothing changed\): 1 merge, 1 trim, 1 move to _to_delete, 1 blocked$/);
+    assert.deepEqual(plan.actions.map(action => [action.kind, action.statusClass]),
+        [["merge", "text-bg-primary"], ["trash", "text-bg-primary"], ["trim", "text-bg-secondary"]]);
+    assert.equal(plan.actions[2].note, "padding is not all 0xFF");
+    assert.deepEqual(plan.trashFolders, ["/synthetic/library/_to_delete"]);
+    assert.deepEqual(plan.peanuts, {mismatches: 1, missing: 2});
+    const applied = resultsView(fixtures.apply.report, "_to_delete");
+    assert.match(applied.headline, /^Applied: .*, 2 done, 0 failed$/);
+    assert.equal(resultsView(null), null);
+    assert.deepEqual(trashFolders({archives: [{trashed_to: "C:\\lib\\_to_delete\\a.zip"}]}), ["C:\\lib\\_to_delete"]);
+    assert.deepEqual([0, 1023, 1024, 1536 * 1024, 4 * 1024 ** 3, 200 * 1024 ** 2].map(formatBytes),
+        ["0 B", "1023 B", "1.0 KiB", "1.5 MiB", "4.0 GiB", "200 MiB"]);
+});
+
+test("pipeline templates render plan results with escaped paths", async () => {
+    const index = await readFile(new URL("../frontend/index.html", import.meta.url), "utf8");
+    const jsrender = await readFile(new URL("../frontend/lib/js/jsrender/jsrender.min.js", import.meta.url), "utf8");
+    const context = {window: {}};
+    vm.createContext(context);
+    vm.runInContext(jsrender, context);
+    const block = index.match(/<script id="pipelineResultsTemplate" type="text\/x-jsrender">([\s\S]*?)<\/script>/)?.[1];
+    assert.ok(block, "results template exists");
+    const template = context.window.jsrender.templates(block);
+    const rendered = template.render({view: resultsView(fixtures.plan.report, "_to_delete")});
+    assert.match(rendered, /Birch &amp; Bloom\.xci/);
+    assert.match(rendered, /data-path="\/synthetic\/library\/_to_delete"/);
+    assert.match(rendered, /Skipped files \(1\)/);
+    assert.match(rendered, /padding is not all 0xFF/);
+    assert.match(template.render({error: "<boom>"}), /&lt;boom&gt;/);
+
+    const library = index.match(/<script id="libraryTemplate" type="text\/x-jsrender">([\s\S]*?)<\/script>/)?.[1];
+    const libraryTemplate = context.window.jsrender.templates(library);
+    const data = {folder: "/synthetic/library", library: [{}], num_issues: 0, keys: true};
+    const withFlags = libraryTemplate.render({...data, peanuts: peanutsView(fixtures.peanuts), peanutsOnly: true});
+    assert.match(withFlags, /Peanuts list: built-in snapshot, 0\.1\.11/);
+    assert.match(withFlags, /id="library-peanuts-filter" checked/);
+    assert.match(withFlags, /Peanuts mismatch \(1\)/);
+    assert.match(withFlags, /Supported by Peanuts but not in library \(2\)/);
+    assert.match(withFlags, /Fern Fables/);
+    const without = libraryTemplate.render({...data, peanuts: peanutsView(null)});
+    assert.doesNotMatch(without, /Peanuts/);
+});

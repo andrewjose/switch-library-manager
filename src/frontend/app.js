@@ -1,15 +1,20 @@
 import {
+    ApplyLibraryPipeline,
+    CancelLibraryPipeline,
     CheckUpdate,
     ExportXLSX,
+    ConfirmLibraryPipeline as ConfirmNativeLibraryPipeline,
     ConfirmOrganization as ConfirmNativeOrganization,
     GetOrganizationPreview,
     GetMissingDLC,
     GetMissingGames,
     GetMissingUpdates,
     GetGameDetails,
+    GetPeanutsFlags,
     IsKeysFileAvailable,
     LoadSettings,
     OrganizeLibrary,
+    PlanLibraryPipeline,
     Restart,
     RescanLibrary,
     SaveSettings,
@@ -35,6 +40,16 @@ import { exportTableXLSX } from './xlsx_export.js'
 import { contentIgnoreAction, mergeIgnoreDraft } from './content_ignore.js'
 import { createRowContextMenu } from './row_context_menu.js'
 import { createGameNameEditor, gameNameAction } from './game_name_editor.js'
+import {
+    defaultRunOptions,
+    escapeText,
+    hasWork,
+    peanutsBadgeHtml,
+    peanutsView,
+    pipelineSettings,
+    planSummary,
+    resultsView,
+} from './library_pipeline.js'
 import { DATE_FORMAT_PRESETS, dateFormatError, formatDate, dateColumnOptions } from './date_format.js'
 import {
     ROW_NUMBER_FIELD,
@@ -79,7 +94,15 @@ $(function () {
         organizationPreview: undefined,
         libraryRefreshError: undefined,
         platform: undefined,
-        keys:false
+        keys:false,
+        // Peanuts Native cross-check of the current library (GetPeanutsFlags).
+        peanuts: null,
+        peanutsView: peanutsView(null),
+        peanutsOnly: false,
+        // Library pipeline tab: per-run choices, last result and error.
+        pipelineOptions: undefined,
+        pipelineResult: undefined,
+        pipelineError: undefined
     };
 
     let currTable
@@ -93,6 +116,7 @@ $(function () {
     let scanInProgress = false
     let libraryDataGeneration = 0
     let organizationPending = false;
+    let pipelinePending = false;
     let nativeDialogsPending = 0;
     let activeTabTarget = "#library";
     let keyboardFocusTarget = null;
@@ -107,11 +131,12 @@ $(function () {
         return Promise.resolve().then(action).finally(() => nativeDialogsPending--);
     }
     const ConfirmOrganization = () => withNativeDialog(() => ConfirmNativeOrganization());
+    const ConfirmLibraryPipeline = summary => withNativeDialog(() => ConfirmNativeLibraryPipeline(summary));
     const SelectFolder = () => withNativeDialog(() => SelectNativeFolder());
     const ShowMessage = (...args) => withNativeDialog(() => ShowNativeMessage(...args));
 
     function commandsBlocked() {
-        return restartRequired || settingsSavePending || scanInProgress || organizationPending || xlsxExportPending ||
+        return restartRequired || settingsSavePending || scanInProgress || organizationPending || pipelinePending || xlsxExportPending ||
             nativeDialogsPending > 0 || wrapper.classList.contains("is-loading");
     }
 
@@ -1220,11 +1245,30 @@ $(function () {
                 state.organizationPreview = undefined;
                 state.library = result;
                 state.libraryRefreshError = undefined;
-                loadTab(returnTab);
-                hideProgress();
-                return result;
+                return loadPeanutsFlags().then(() => {
+                    loadTab(returnTab);
+                    hideProgress();
+                    return result;
+                });
             });
         };
+
+        // Peanuts Native flags for the current scan. A failure only hides the
+        // badges; it never blocks the library.
+        function setPeanutsReport(report) {
+            state.peanuts = report || null;
+            state.peanutsView = peanutsView(state.peanuts);
+            if (!state.peanutsView.mismatches.length) state.peanutsOnly = false;
+        }
+
+        function loadPeanutsFlags() {
+            return Promise.resolve().then(() => GetPeanutsFlags())
+                .then(report => setPeanutsReport(report))
+                .catch(error => {
+                    console.warn("Peanuts Native flags are unavailable:", settingsErrorMessage(error));
+                    setPeanutsReport(null);
+                });
+        }
 
         let updateFolder = function (mode,path) {
             if (!path || commandsBlocked()) {
@@ -1275,6 +1319,8 @@ $(function () {
                 state.dlc = undefined;
                 state.missingGames = undefined;
                 state.organizationPreview = undefined;
+                state.pipelineOptions = undefined;
+                if (state.library) loadPeanutsFlags();
                 applyTheme(state.settings.gui.theme);
                 document.getElementById("tab_btns").classList.toggle("hide_missing_games", state.settings.gui.hide_missing_games);
                 loadTab(returnTab);
@@ -1300,6 +1346,7 @@ $(function () {
                 state.settingsDraft = cloneSettings(state.settings);
             }
             let templateData = Object.assign({}, state.settingsDraft, {
+                library_pipeline: pipelineSettings(state.settingsDraft),
                 feedback: state.settingsFeedback,
                 dateFormatPreset: DATE_FORMAT_PRESETS.includes(state.settingsDraft.gui.date_format) ? state.settingsDraft.gui.date_format : "custom"
             });
@@ -1393,6 +1440,20 @@ $(function () {
                 },
                 logging: {
                     debug: form.elements.logging_debug.checked
+                },
+                library_pipeline: {
+                    keys_path: form.elements.pipeline_keys_path.value.trim(),
+                    unpack: form.elements.pipeline_unpack.checked,
+                    merge: form.elements.pipeline_merge.checked,
+                    cleanup: form.elements.pipeline_cleanup.checked,
+                    trim: form.elements.pipeline_trim.checked,
+                    trash_folder: form.elements.pipeline_trash_folder.value.trim(),
+                    output_folder: form.elements.pipeline_output_folder.value.trim(),
+                    output_name_template: form.elements.pipeline_output_name_template.value.trim(),
+                    peanuts_check: form.elements.pipeline_peanuts_check.checked,
+                    peanuts_include_missing: form.elements.pipeline_peanuts_include_missing.checked,
+                    peanuts_refresh: form.elements.pipeline_peanuts_refresh.checked,
+                    peanuts_url: form.elements.pipeline_peanuts_url.value.trim()
                 }
             };
         }
@@ -1458,6 +1519,8 @@ $(function () {
 
             if (target === "#settings") {
                 renderSettingsTab();
+            } else if (target === "#pipeline") {
+                renderPipelineTab();
             } else if (target === "#organize") {
                 const folder = state.settings.paths.library_folder;
                 const organization = state.settings.organization;
@@ -1607,11 +1670,21 @@ $(function () {
                         library: libraryData,
                         num_issues:libraryIssues.length,
                         num_files:state.library ? state.library.num_files : 0,
-                        keys:state.keys
+                        keys:state.keys,
+                        peanuts: state.peanutsView,
+                        peanutsOnly: state.peanutsOnly
                     })
                 $(target).html(html);
                 if (libraryData.length) {
                     const hideVersion = Boolean(state.settings.gui.hide_version_string);
+                    // Peanuts Native: a badge beside the title of each game with a
+                    // version mismatch; games not on the list get none.
+                    const peanutsFlags = state.peanutsView?.byTitle;
+                    const titleFormatter = peanutsFlags && peanutsFlags.size ? function (cell) {
+                        cell.getElement().style.whiteSpace = "pre-wrap";
+                        const flag = peanutsFlags.get(String(cell.getRow().getData().titleId || "").toUpperCase());
+                        return escapeText(cell.getValue()) + (flag ? " " + peanutsBadgeHtml(flag) : "");
+                    } : "textarea";
                     createTable("#library-table", gameDetailsTableOptions(tableLayoutOptions({
                         initialSort:[
                             {column:"name", dir:"asc"}, //sort by this first
@@ -1619,12 +1692,13 @@ $(function () {
                         ...FIT_TO_WINDOW,
                         tableBuilt: function () {
                             refitColumnsOnResize(this);
+                            if (state.peanutsOnly && peanutsFlags && peanutsFlags.size) this.setFilter(peanutsRowFilter);
                         },
                         data: libraryData,
                         columns: [
                             rowNumber(),
                             thumbnailColumn("icon"),
-                            readableColumn({title: "Title", field: "name", headerFilter:"input",formatter:"textarea",widthGrow:3,minWidth:TEXT_MIN_WIDTH}, libraryData),
+                            readableColumn({title: "Title", field: "name", headerFilter:"input",formatter:titleFormatter,widthGrow:3,minWidth:TEXT_MIN_WIDTH}, libraryData),
                             oneLineColumn({title: "Title ID", headerSort:false, headerFilter:"input", field: "titleId"}, libraryData),
                             readableColumn({title: "Region", headerSort:true, headerFilter:"input", field: "region"}, libraryData),
                             readableColumn({title: "Type", headerSort:true, headerFilter:"input", field: "type"}, libraryData),
@@ -1858,6 +1932,153 @@ $(function () {
             state.settingsDraft = value;
             saveSettings(value)
                 .catch(error => showSettingsFeedback("danger", settingsErrorMessage(error)));
+        });
+
+        function peanutsRowFilter(data) {
+            return Boolean(state.peanutsView?.byTitle?.has(String(data.titleId || "").toUpperCase()));
+        }
+
+        $("body").on("change", "#library-peanuts-filter", e => {
+            state.peanutsOnly = e.currentTarget.checked;
+            if (currTable && currTableExportKind === "games") {
+                if (state.peanutsOnly) currTable.setFilter(peanutsRowFilter);
+                else currTable.clearFilter();
+            }
+        });
+
+        function pipelineFolders() {
+            const paths = state.settings.paths || {};
+            return [paths.library_folder, ...(paths.scan_folders || [])].filter(Boolean);
+        }
+
+        function renderPipelineTab() {
+            if (!state.pipelineOptions) state.pipelineOptions = defaultRunOptions(state.settings);
+            $("#pipeline").html($("#pipelineTemplate").render({
+                folder: state.settings.paths.library_folder,
+                folders: pipelineFolders(),
+                options: state.pipelineOptions,
+                trash_folder: pipelineSettings(state.settings).trash_folder
+            }));
+            renderPipelineResults();
+        }
+
+        function renderPipelineResults() {
+            const container = document.getElementById("pipeline-results");
+            if (!container) return;
+            $(container).html($("#pipelineResultsTemplate").render({
+                error: state.pipelineError,
+                view: resultsView(state.pipelineResult?.report, pipelineSettings(state.settings).trash_folder)
+            }));
+        }
+
+        function collectPipelineOptions() {
+            const form = document.getElementById("pipeline-form");
+            if (form) {
+                state.pipelineOptions = {
+                    unpack: form.elements.unpack.checked,
+                    merge: form.elements.merge.checked,
+                    cleanup: form.elements.cleanup.checked,
+                    trim: form.elements.trim.checked,
+                    keys_path: form.elements.keys_path.value.trim(),
+                    output_folder: form.elements.output_folder.value.trim()
+                };
+            }
+            return state.pipelineOptions || defaultRunOptions(state.settings);
+        }
+
+        // Every run (plan or apply) scans, which replaces the library view.
+        function applyPipelineResult(result) {
+            state.pipelineResult = result;
+            state.pipelineError = undefined;
+            if (result && result.library) {
+                state.library = result.library;
+                state.libraryRefreshError = undefined;
+                state.updates = undefined;
+                state.dlc = undefined;
+                state.missingGames = undefined;
+                state.organizationPreview = undefined;
+            }
+            setPeanutsReport(result?.report?.peanuts ?? null);
+        }
+
+        function runPipeline(apply, options) {
+            libraryDataGeneration++;
+            lastGameDetails = null;
+            const cancel = document.getElementById("pipeline-cancel-button");
+            showProgress(apply ? "Applying library pipeline..." : "Planning library pipeline (dry run)...");
+            cancel.hidden = false;
+            cancel.disabled = false;
+            cancel.textContent = "Cancel library pipeline";
+            const run = apply ? ApplyLibraryPipeline(options) : PlanLibraryPipeline(options);
+            return Promise.resolve(run).then(result => {
+                applyPipelineResult(result);
+                return result;
+            }).finally(() => {
+                cancel.hidden = true;
+                hideProgress();
+            });
+        }
+
+        // Plan always runs first; Apply then asks for confirmation with the
+        // fresh plan's summary.
+        async function requestPipeline(apply) {
+            if (commandsBlocked() || openDialog() || !state.settings.paths.library_folder) return;
+            const options = collectPipelineOptions();
+            pipelinePending = true;
+            try {
+                const plan = await runPipeline(false, options);
+                loadTab("#pipeline");
+                if (!apply) return;
+                if (!hasWork(plan.report)) {
+                    await ShowMessage("info", "Nothing to apply", "The plan has no actions to run.", "");
+                    return;
+                }
+                const confirmed = await ConfirmLibraryPipeline(planSummary(plan.report, pipelineSettings(state.settings).trash_folder));
+                if (!confirmed) return;
+                await runPipeline(true, options);
+                loadTab("#pipeline");
+            } catch (error) {
+                state.pipelineError = settingsErrorMessage(error);
+                loadTab("#pipeline");
+            } finally {
+                pipelinePending = false;
+            }
+        }
+
+        $("body").on("click", ".pipeline-plan-action", e => {
+            e.preventDefault();
+            requestPipeline(false);
+        });
+
+        $("body").on("click", ".pipeline-apply-action", e => {
+            e.preventDefault();
+            requestPipeline(true);
+        });
+
+        $("body").on("input change", "#pipeline-form input", () => collectPipelineOptions());
+
+        $("body").on("click", ".pipeline-output-select", () => {
+            if (commandsBlocked() || openDialog()) return;
+            SelectFolder().then(path => {
+                const input = document.getElementById("pipeline-output");
+                if (path && input) {
+                    input.value = path;
+                    collectPipelineOptions();
+                }
+            }).catch(error => showError(error.message, "#pipeline"));
+        });
+
+        $("body").on("click", ".pipeline-show-folder", e => {
+            ShowInFolder(e.currentTarget.dataset.path).catch(error => showError(error.message, "#pipeline"));
+        });
+
+        $("body").on("click", "#pipeline-cancel-button", e => {
+            const button = e.currentTarget;
+            if (button.disabled) return;
+            button.disabled = true;
+            button.textContent = "Cancelling…";
+            $('.progress-msg').text("Cancelling: the run stops after the current step ...");
+            CancelLibraryPipeline().catch(error => console.warn("Could not cancel the library pipeline:", settingsErrorMessage(error)));
         });
 
         function requestOrganization() {

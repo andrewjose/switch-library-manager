@@ -158,7 +158,7 @@ Custom patterns contain exactly one `YYYY`, one month token (`M`, `MM`, `MMM`, `
 
 ## Library pipeline
 
-The `library_pipeline` section configures the console's `--plan` / `--apply` mode (and later the GUI's pipeline tab); see [library-pipeline.md](library-pipeline.md). Every stage default is on, but a run is always a dry run unless `--apply` is given. Settings files without the section, or with only some of its keys, load with the defaults above; this stays settings schema version 2 and needs no migration. A settings save from a client that leaves the section out keeps the saved values. Changes need no restart.
+The `library_pipeline` section configures the console's `--plan` / `--apply` mode and the GUI's **Library pipeline** tab; see [library-pipeline.md](library-pipeline.md). In the GUI it is edited under **Settings > Library pipeline**. The tab starts each session with the stage switches, keys path and output folder saved here and lets you change them for one run without saving; the trash folder, XCI name template and Peanuts options always come from settings. The Peanuts options also control the badges, filter and "not in library" list on the Library tab (`peanuts_check` off hides them). Every stage default is on, but a run is always a dry run unless `--apply` is given. Settings files without the section, or with only some of its keys, load with the defaults above; this stays settings schema version 2 and needs no migration. A settings save from a client that leaves the section out keeps the saved values. Changes need no restart.
 
 ## Compressed data sources
 

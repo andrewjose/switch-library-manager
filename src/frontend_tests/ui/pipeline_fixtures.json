@@ -1,0 +1,473 @@
+{
+  "pipelineSettings": {
+    "keys_path": "",
+    "unpack": true,
+    "merge": true,
+    "cleanup": true,
+    "trim": true,
+    "trash_folder": "_to_delete",
+    "output_folder": "",
+    "output_name_template": "{BASE_NAME}",
+    "peanuts_check": true,
+    "peanuts_include_missing": true,
+    "peanuts_refresh": false,
+    "peanuts_url": "https://raw.githubusercontent.com/igawa6/peanuts-native/main/peanuts/games.json"
+  },
+  "peanuts": {
+    "source": "snapshot",
+    "app_version": "0.1.11",
+    "flags": [
+      {
+        "kind": "version-mismatch",
+        "title_id": "0100000000010000",
+        "name": "Amber Adventure",
+        "have": 65536,
+        "supported": [
+          {
+            "number": 131072,
+            "display": "1.0.2"
+          }
+        ],
+        "direction": "older",
+        "companion": false,
+        "message": "Amber Adventure: library has v65536, Peanuts Native supports v131072 (1.0.2) (older)"
+      },
+      {
+        "kind": "not-in-library",
+        "title_id": "0100000000050000",
+        "name": "Elm Expedition",
+        "have": 0,
+        "supported": [
+          {
+            "number": 0
+          }
+        ],
+        "companion": true,
+        "message": "Elm Expedition: supported by Peanuts Native (v0), not in your library"
+      },
+      {
+        "kind": "not-in-library",
+        "title_id": "0100000000060000",
+        "name": "Fern Fables",
+        "have": 0,
+        "supported": [
+          {
+            "number": 196608,
+            "display": "1.3.0"
+          }
+        ],
+        "companion": false,
+        "message": "Fern Fables: supported by Peanuts Native (v196608 (1.3.0)), not in your library"
+      }
+    ],
+    "version_mismatches": 1,
+    "not_in_library": 2
+  },
+  "plan": {
+    "report": {
+      "mode": "plan",
+      "started_at": "2026-12-06T12:00:00Z",
+      "finished_at": "2026-12-06T12:01:00Z",
+      "folders": [
+        "/synthetic/library"
+      ],
+      "options": {
+        "unpack": true,
+        "merge": true,
+        "cleanup": true,
+        "trim": true,
+        "trash_folder": "_to_delete",
+        "output_folder": "",
+        "output_name_template": "{BASE_NAME}",
+        "builder_ready": true
+      },
+      "archives": [
+        {
+          "path": "/synthetic/library/Cobalt Quest.zip",
+          "status": "planned"
+        }
+      ],
+      "actions": [
+        {
+          "id": 1,
+          "kind": "merge",
+          "sources": [
+            "/synthetic/library/Amber Adventure.nsp",
+            "/synthetic/library/Amber Adventure [v65536].nsp"
+          ],
+          "output": "/synthetic/library/Amber Adventure.xci",
+          "reason": "base + update",
+          "status": "planned",
+          "bytes": 4294967296
+        },
+        {
+          "id": 2,
+          "kind": "trash",
+          "sources": [
+            "/synthetic/library/Amber Adventure.nsp",
+            "/synthetic/library/Amber Adventure [v65536].nsp"
+          ],
+          "after": 1,
+          "reason": "merged into Amber Adventure.xci",
+          "status": "planned",
+          "trash_dir": "/synthetic/library/_to_delete",
+          "bytes": 0
+        },
+        {
+          "id": 3,
+          "kind": "trim",
+          "sources": [
+            "/synthetic/library/Birch \u0026 Bloom.xci"
+          ],
+          "reason": "padding",
+          "status": "blocked",
+          "blocked_reason": "padding is not all 0xFF",
+          "bytes": 1048576
+        }
+      ],
+      "skipped": [
+        {
+          "path": "/synthetic/library/notes.txt",
+          "reason": "file type is not supported",
+          "code": "unsupported",
+          "stage": "scan"
+        }
+      ],
+      "space": [
+        {
+          "dir": "/synthetic/library",
+          "needed": 4294967296,
+          "free": 107374182400,
+          "known": true,
+          "ok": true
+        }
+      ],
+      "peanuts": {
+        "source": "snapshot",
+        "app_version": "0.1.11",
+        "flags": [
+          {
+            "kind": "version-mismatch",
+            "title_id": "0100000000010000",
+            "name": "Amber Adventure",
+            "have": 65536,
+            "supported": [
+              {
+                "number": 131072,
+                "display": "1.0.2"
+              }
+            ],
+            "direction": "older",
+            "companion": false,
+            "message": "Amber Adventure: library has v65536, Peanuts Native supports v131072 (1.0.2) (older)"
+          },
+          {
+            "kind": "not-in-library",
+            "title_id": "0100000000050000",
+            "name": "Elm Expedition",
+            "have": 0,
+            "supported": [
+              {
+                "number": 0
+              }
+            ],
+            "companion": true,
+            "message": "Elm Expedition: supported by Peanuts Native (v0), not in your library"
+          },
+          {
+            "kind": "not-in-library",
+            "title_id": "0100000000060000",
+            "name": "Fern Fables",
+            "have": 0,
+            "supported": [
+              {
+                "number": 196608,
+                "display": "1.3.0"
+              }
+            ],
+            "companion": false,
+            "message": "Fern Fables: supported by Peanuts Native (v196608 (1.3.0)), not in your library"
+          }
+        ],
+        "version_mismatches": 1,
+        "not_in_library": 2
+      },
+      "summary": {
+        "files": 4,
+        "nsps": 3,
+        "xcis": 1,
+        "games": 3,
+        "archives": 1,
+        "skipped": 1,
+        "excluded_in_trash": 0,
+        "from_file_name": 0,
+        "merges": 1,
+        "trims": 1,
+        "trashes": 1,
+        "planned": 2,
+        "blocked": 1,
+        "done": 0,
+        "failed": 0,
+        "skipped_actions": 0,
+        "bytes_to_write": 4294967296,
+        "bytes_trimmed": 0
+      },
+      "warnings": [
+        "1 archive(s) will be unpacked first by --apply; their contents are not in this plan"
+      ],
+      "errors": []
+    }
+  },
+  "apply": {
+    "report": {
+      "mode": "apply",
+      "started_at": "2026-12-06T12:00:00Z",
+      "finished_at": "2026-12-06T12:01:00Z",
+      "folders": [
+        "/synthetic/library"
+      ],
+      "options": {
+        "unpack": true,
+        "merge": true,
+        "cleanup": true,
+        "trim": true,
+        "trash_folder": "_to_delete",
+        "output_folder": "",
+        "output_name_template": "{BASE_NAME}",
+        "builder_ready": true
+      },
+      "archives": [
+        {
+          "path": "/synthetic/library/Cobalt Quest.zip",
+          "status": "done"
+        }
+      ],
+      "actions": [
+        {
+          "id": 1,
+          "kind": "merge",
+          "sources": [
+            "/synthetic/library/Amber Adventure.nsp",
+            "/synthetic/library/Amber Adventure [v65536].nsp"
+          ],
+          "output": "/synthetic/library/Amber Adventure.xci",
+          "reason": "base + update",
+          "status": "done",
+          "bytes": 4294967296
+        },
+        {
+          "id": 2,
+          "kind": "trash",
+          "sources": [
+            "/synthetic/library/Amber Adventure.nsp",
+            "/synthetic/library/Amber Adventure [v65536].nsp"
+          ],
+          "after": 1,
+          "reason": "merged into Amber Adventure.xci",
+          "status": "done",
+          "trash_dir": "/synthetic/library/_to_delete",
+          "moved": {
+            "/synthetic/library/Amber Adventure.nsp": "/synthetic/library/_to_delete/Amber Adventure.nsp"
+          },
+          "bytes": 0
+        },
+        {
+          "id": 3,
+          "kind": "trim",
+          "sources": [
+            "/synthetic/library/Birch \u0026 Bloom.xci"
+          ],
+          "reason": "padding",
+          "status": "blocked",
+          "blocked_reason": "padding is not all 0xFF",
+          "bytes": 1048576
+        }
+      ],
+      "skipped": [
+        {
+          "path": "/synthetic/library/notes.txt",
+          "reason": "file type is not supported",
+          "code": "unsupported",
+          "stage": "scan"
+        }
+      ],
+      "space": [
+        {
+          "dir": "/synthetic/library",
+          "needed": 4294967296,
+          "free": 107374182400,
+          "known": true,
+          "ok": true
+        }
+      ],
+      "peanuts": {
+        "source": "snapshot",
+        "app_version": "0.1.11",
+        "flags": [
+          {
+            "kind": "version-mismatch",
+            "title_id": "0100000000010000",
+            "name": "Amber Adventure",
+            "have": 65536,
+            "supported": [
+              {
+                "number": 131072,
+                "display": "1.0.2"
+              }
+            ],
+            "direction": "older",
+            "companion": false,
+            "message": "Amber Adventure: library has v65536, Peanuts Native supports v131072 (1.0.2) (older)"
+          },
+          {
+            "kind": "not-in-library",
+            "title_id": "0100000000050000",
+            "name": "Elm Expedition",
+            "have": 0,
+            "supported": [
+              {
+                "number": 0
+              }
+            ],
+            "companion": true,
+            "message": "Elm Expedition: supported by Peanuts Native (v0), not in your library"
+          },
+          {
+            "kind": "not-in-library",
+            "title_id": "0100000000060000",
+            "name": "Fern Fables",
+            "have": 0,
+            "supported": [
+              {
+                "number": 196608,
+                "display": "1.3.0"
+              }
+            ],
+            "companion": false,
+            "message": "Fern Fables: supported by Peanuts Native (v196608 (1.3.0)), not in your library"
+          }
+        ],
+        "version_mismatches": 1,
+        "not_in_library": 2
+      },
+      "summary": {
+        "files": 4,
+        "nsps": 3,
+        "xcis": 1,
+        "games": 3,
+        "archives": 1,
+        "skipped": 1,
+        "excluded_in_trash": 0,
+        "from_file_name": 0,
+        "merges": 1,
+        "trims": 1,
+        "trashes": 1,
+        "planned": 0,
+        "blocked": 1,
+        "done": 2,
+        "failed": 0,
+        "skipped_actions": 0,
+        "bytes_to_write": 4294967296,
+        "bytes_trimmed": 0
+      },
+      "warnings": [],
+      "errors": []
+    }
+  },
+  "emptyPlan": {
+    "report": {
+      "mode": "plan",
+      "started_at": "2026-12-06T12:00:00Z",
+      "finished_at": "2026-12-06T12:00:00Z",
+      "folders": [
+        "/synthetic/library"
+      ],
+      "options": {
+        "unpack": true,
+        "merge": true,
+        "cleanup": true,
+        "trim": true,
+        "trash_folder": "_to_delete",
+        "output_folder": "",
+        "output_name_template": "{BASE_NAME}",
+        "builder_ready": true
+      },
+      "archives": [],
+      "actions": [],
+      "skipped": [],
+      "space": [],
+      "peanuts": {
+        "source": "snapshot",
+        "app_version": "0.1.11",
+        "flags": [
+          {
+            "kind": "version-mismatch",
+            "title_id": "0100000000010000",
+            "name": "Amber Adventure",
+            "have": 65536,
+            "supported": [
+              {
+                "number": 131072,
+                "display": "1.0.2"
+              }
+            ],
+            "direction": "older",
+            "companion": false,
+            "message": "Amber Adventure: library has v65536, Peanuts Native supports v131072 (1.0.2) (older)"
+          },
+          {
+            "kind": "not-in-library",
+            "title_id": "0100000000050000",
+            "name": "Elm Expedition",
+            "have": 0,
+            "supported": [
+              {
+                "number": 0
+              }
+            ],
+            "companion": true,
+            "message": "Elm Expedition: supported by Peanuts Native (v0), not in your library"
+          },
+          {
+            "kind": "not-in-library",
+            "title_id": "0100000000060000",
+            "name": "Fern Fables",
+            "have": 0,
+            "supported": [
+              {
+                "number": 196608,
+                "display": "1.3.0"
+              }
+            ],
+            "companion": false,
+            "message": "Fern Fables: supported by Peanuts Native (v196608 (1.3.0)), not in your library"
+          }
+        ],
+        "version_mismatches": 1,
+        "not_in_library": 2
+      },
+      "summary": {
+        "files": 3,
+        "nsps": 3,
+        "xcis": 0,
+        "games": 3,
+        "archives": 0,
+        "skipped": 0,
+        "excluded_in_trash": 0,
+        "from_file_name": 0,
+        "merges": 0,
+        "trims": 0,
+        "trashes": 0,
+        "planned": 0,
+        "blocked": 0,
+        "done": 0,
+        "failed": 0,
+        "skipped_actions": 0,
+        "bytes_to_write": 0,
+        "bytes_trimmed": 0
+      },
+      "warnings": [],
+      "errors": []
+    }
+  }
+}

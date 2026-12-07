@@ -69,11 +69,30 @@ slm -m console --plan --report-json report.json   (or - for stdout)
 
 Other flags: `--unpack`, `--cleanup`, `--output-folder`, `--trash-folder`, `--peanuts-refresh`, plus the existing `-f` (library folder) and `-r`. Settings: `library_pipeline` in [settings.md](settings.md).
 
+## GUI
+The **Library pipeline** tab (shortcut Ctrl/Cmd+8) runs the same `library.Run` through these Wails bindings on `backend/app.App` (`backend/app/pipeline.go`):
+
+| Binding | Does |
+|---|---|
+| `PlanLibraryPipeline(options LibraryPipelineRunOptions) (LibraryPipelineResult, error)` | Dry run: scan, plan, preflight. Nothing on disk changes. |
+| `ApplyLibraryPipeline(options LibraryPipelineRunOptions) (LibraryPipelineResult, error)` | Runs the plan, then rescans. Removals are moves to the trash folder. |
+| `CancelLibraryPipeline() bool` | Stops the running plan/apply before its next action (a merge already writing finishes). `false` when nothing runs. |
+| `ConfirmLibraryPipeline(summary string) (bool, error)` | Native Apply/Cancel dialog (default Cancel) showing the plan summary and the move-only rule. |
+| `GetPeanutsFlags() (*library.PeanutsReport, error)` | Peanuts cross-check of the current library scan, without running the pipeline; `null` when `peanuts_check` is off. |
+
+`LibraryPipelineRunOptions` is `{unpack, merge, cleanup, trim, keys_path, output_folder}`: the tab's per-run choices, pre-filled from `library_pipeline`. `LibraryPipelineResult` is `{report, library}`: the report above and the library view rebuilt from the run's own scan. Only one run can go at a time (a second call fails with "a library pipeline run is already in progress"); a run holds the GUI state lock, sends `updateProgress` events (stage label + message) and replaces `App.state.localDB` with `DBScanner.Last`, because that scan replaced the stored snapshot. Keys: like the console, when the usual discovery found no `header_key` and a keys path is set (tab field, else `library_pipeline.keys_path`), those keys are loaded with `settings.InitSwitchKeysFromPath` and made active, so untagged NSP/XCI files can be read; missing keys and blocked merges are explained in the report's first warnings. The Peanuts list is loaded once per session per refresh/URL setting (a fallback load is retried next time).
+
+Flow in the tab: **Plan (dry run)** shows the results: headline counts, errors, warnings, a **Show** button per trash folder (`ShowInFolder`), the actions table (id, kind, sources, output or trash folder, status badge, reason and blocked reason or error), free space per output folder, archives and a collapsible skipped-files list. **Apply…** always plans first, then asks for confirmation with that plan's summary (merges and bytes to write, trims, files moved to the trash folder, blocked actions, space problems); an empty plan just says there is nothing to apply. While a run goes, the progress panel shows a **Cancel library pipeline** button.
+
+Library tab: after every scan (startup, rescan, pipeline run, settings save) the frontend calls `GetPeanutsFlags`. It shows a status line `Peanuts list: <built-in snapshot|cached copy|downloaded>, <app_version>`, a **Peanuts mismatch (N)** filter switch, a badge beside the title of each game with a `version-mismatch` flag (`Peanuts: update` for older, `too new`, `version` for in-between; the tooltip gives your version and the supported versions), and a collapsible **Supported by Peanuts but not in library** list. Games not on the list and games with a supported version get no badge. With `peanuts_refresh` off (default) this needs no network.
+
+Tests: `backend/app/pipeline_test.go` (run guard and cancel, options, keys fallback, Peanuts list cache, and plan/apply/flags on a real local DB with synthetic name-tagged NSPs), `backend/app/pipeline_fixture_test.go` (checks `frontend_tests/ui/pipeline_fixtures.json`; regenerate with `SLM_UPDATE_UI_FIXTURES=1 go test ./backend/app -run '^TestPipelineFrontendFixtureContracts$'`), `frontend_tests/library_pipeline.test.mjs` (helpers and templates) and `frontend_tests/ui/pipeline.spec.mjs` (headless UI, light/dark at 1280 and 800 px).
+
 ## Peanuts Native cross-check
 `peanuts.LoadList(ctx, refresh, FetchOptions)` gives the list: with refresh off (default) the snapshot built into the binary; with refresh on, `peanuts.FetchList` downloads `peanuts_url` (15 s timeout, 8 MiB cap, validated), caches it as `peanuts-games.json` in the data folder, and on any failure falls back to that cache, then to the snapshot (the reason is in `peanuts.note`). Flags: `version-mismatch` (library version not among the supported builds; direction older/newer/different) and `not-in-library` (supported game with nothing in the library; on by default).
 
 ## Not done yet
-GUI tab, real-file verification of the builder, rar/7z checks on real archives. The `library_pipeline` settings are not yet in the GUI form (a GUI save keeps them). See `RESUME.md`.
+Real-file verification of the builder, rar/7z checks on real archives, and a native (Windows) run of the GUI tab; the GUI was only tested headless with a simulated Go bridge. See `RESUME.md`.
 
 ## Archive fixtures
 `backend/archiveunpack/testdata/*.7z` were made with py7zr (`pip install py7zr`): `basic.7z` (Game/base.nsp, sub/upd.XCI, readme.txt, x/y/z.NSZ empty), `enc.7z` (content password `pw`), `encheader.7z` (header encrypted too). There is no offline RAR writer, so the tests build stored (uncompressed) RAR 2.9 and RAR 5 archives byte by byte (`rar4`/`rar5` in `rar_test.go`). Compressed RAR (LZ/PPMd) decoding is the library's own and is not covered by our tests; try a real `.rar` on a copy.

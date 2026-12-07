@@ -77,3 +77,29 @@ func fileManagerCommand(path string) (string, []string) {
 		return "xdg-open", []string{filepath.Dir(cleanPath)}
 	}
 }
+
+// ConfirmLibraryPipeline asks before an apply run. summary is the plan
+// summary the frontend built from the dry run.
+func (a *App) ConfirmLibraryPipeline(summary string) (bool, error) {
+	return confirmLibraryPipeline(a.ctx, wailsruntime.MessageDialog, summary)
+}
+
+func confirmLibraryPipeline(ctx context.Context, showDialog func(context.Context, wailsruntime.MessageDialogOptions) (string, error), summary string) (bool, error) {
+	message := "Apply the library pipeline?"
+	if summary != "" {
+		message += "\n\n" + summary
+	}
+	message += "\n\nRemovals only move files to the trash folder (_to_delete unless changed in Settings); nothing is deleted."
+	selection, err := showDialog(ctx, wailsruntime.MessageDialogOptions{
+		Type:          wailsruntime.QuestionDialog,
+		Title:         "Apply library pipeline",
+		Message:       message,
+		Buttons:       []string{"Apply", "Cancel"},
+		DefaultButton: "Cancel",
+		CancelButton:  "Cancel",
+	})
+	if err != nil {
+		return false, err
+	}
+	return selection == "Apply", nil
+}

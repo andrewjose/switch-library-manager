@@ -42,6 +42,11 @@ Easily manage your switch game backups
 - Delete old update files (in case you have multiple update files for the same game, only the latest will remain)
 - Delete empty folders
 
+### Library pipeline
+
+- **Library pipeline** tab (and console `--plan` / `--apply`): unpack archives, merge each game's base, update and DLC NSPs into one XCI, trim XCIs and clean up. Plan is a dry run; Apply asks for confirmation first, and removed files are only moved to a `_to_delete` folder, never deleted. See [docs/library-pipeline.md](docs/library-pipeline.md).
+- Peanuts Native check: the Library tab flags games whose version Peanuts Native does not support (badge with your version and the supported ones, plus a "Peanuts mismatch" filter) and lists supported games you do not have. Works offline with the built-in list.
+
 ## Keys (optional)
 
 Having a prod.keys file will allow you to ensure the files you have a correctly classified.

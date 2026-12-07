@@ -59,6 +59,11 @@ function installBridge({data, responses, platform}) {
             return data.settings.missing_content;
         },
         OrganizeLibrary: () => data.organization,
+        GetPeanutsFlags: () => data.peanuts ?? null,
+        PlanLibraryPipeline: () => data.pipelinePlan ?? {report: null},
+        ApplyLibraryPipeline: () => data.pipelineApply ?? {report: null},
+        CancelLibraryPipeline: () => true,
+        ConfirmLibraryPipeline: () => true,
         SelectFolder: () => '',
         ConfirmOrganization: () => true,
         ShowMessage: () => null,

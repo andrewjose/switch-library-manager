@@ -36,6 +36,9 @@ type App struct {
 	rememberWindowState bool
 	windowState         *settings.WindowState
 	ctx                 context.Context
+	// pipeline guards library pipeline runs and caches the Peanuts list; it
+	// has its own locks so a run can be cancelled while it holds state.mu.
+	pipeline pipelineRunState
 }
 
 // Start prepares the application dependencies and starts the Wails event loop.

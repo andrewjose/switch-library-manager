@@ -33,6 +33,7 @@
           <li class="nav-item" role="presentation"><a id="updates-tab" href="#updates" class="nav-link" role="tab" aria-controls="updates" aria-selected="false">Missing updates</a></li>
           <li class="nav-item" role="presentation"><a id="dlc-tab" href="#dlc" class="nav-link" role="tab" aria-controls="dlc" aria-selected="false">Missing DLC</a></li>
           <li class="nav-item" role="presentation"><a id="organize-tab" href="#organize" class="nav-link" role="tab" aria-controls="organize" aria-selected="false">Organize</a></li>
+          <li class="nav-item" role="presentation"><a id="pipeline-tab" href="#pipeline" class="nav-link" role="tab" aria-controls="pipeline" aria-selected="false">Library pipeline</a></li>
           <li class="nav-item" role="presentation"><a id="status-tab" href="#status" class="nav-link" role="tab" aria-controls="status" aria-selected="false">Issues</a></li>
           <li class="nav-item" role="presentation"><a id="settings-tab" href="#settings" class="nav-link" role="tab" aria-controls="settings" aria-selected="false">Settings</a></li>
         </ul>
@@ -53,6 +54,7 @@
           </div>
           <div class="progress-msg"></div>
           <button id="restart-button" class="btn btn-primary restart-action" type="button" hidden>Restart now</button>
+          <button id="pipeline-cancel-button" class="btn btn-outline-danger pipeline-cancel-action" type="button" hidden>Cancel library pipeline</button>
         </div>
       </div>
       <section id="tab-group" class="tabgroup" aria-hidden="true" inert>
@@ -61,6 +63,7 @@
         <div id="missing" role="tabpanel" tabindex="-1" aria-labelledby="missing-tab"></div>
         <div id="dlc" role="tabpanel" tabindex="-1" aria-labelledby="dlc-tab"></div>
         <div id="organize" role="tabpanel" tabindex="-1" aria-labelledby="organize-tab"></div>
+        <div id="pipeline" role="tabpanel" tabindex="-1" aria-labelledby="pipeline-tab"></div>
         <div id="status" role="tabpanel" tabindex="-1" aria-labelledby="status-tab"></div>
         <div id="settings" role="tabpanel" tabindex="-1" aria-labelledby="settings-tab"></div>
       </section>
@@ -76,7 +79,7 @@
         <thead><tr><th scope="col">Shortcut</th><th scope="col">Action</th></tr></thead>
         <tbody id="keyboard-shortcuts-body"></tbody>
       </table>
-      <p class="shortcut-help-note">Tab numbers stay fixed when Missing games is hidden. Search applies to the current table. Commands pause during loading and while a dialog is open. Back/Forward remembers the last details until you change tabs or refresh data.</p>
+      <p class="shortcut-help-note">Tab numbers stay fixed when Missing games is hidden; Library pipeline, added later, is tab 8. Search applies to the current table. Commands pause during loading and while a dialog is open. Back/Forward remembers the last details until you change tabs or refresh data.</p>
     </dialog>
 
     <dialog id="game-name-dialog" class="game-name-dialog" aria-labelledby="game-name-heading">
@@ -330,6 +333,64 @@
         </div>
 
         <div class="settings-section">
+          <h4>Library pipeline</h4>
+          <p class="form-text">Defaults for the Library pipeline tab. Runs are dry runs until you press Apply; removed files are only moved to the trash folder, never deleted.</p>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="pipeline_unpack" id="settings-pipeline-unpack" {{if library_pipeline.unpack}}checked{{/if}}>
+            <label class="form-check-label" for="settings-pipeline-unpack">Unpack archives (.zip, .rar, .7z holding NSP/XCI)</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="pipeline_merge" id="settings-pipeline-merge" {{if library_pipeline.merge}}checked{{/if}}>
+            <label class="form-check-label" for="settings-pipeline-merge">Merge base, update and DLC NSPs into one XCI</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="pipeline_cleanup" id="settings-pipeline-cleanup" {{if library_pipeline.cleanup}}checked{{/if}}>
+            <label class="form-check-label" for="settings-pipeline-cleanup">Clean up: move merged NSPs, duplicates and unpacked archives to the trash folder</label>
+          </div>
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" name="pipeline_trim" id="settings-pipeline-trim" {{if library_pipeline.trim}}checked{{/if}}>
+            <label class="form-check-label" for="settings-pipeline-trim">Trim XCI padding</label>
+          </div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="settings-pipeline-keys">prod.keys for the XCI builder</label>
+              <input class="form-control" type="text" name="pipeline_keys_path" id="settings-pipeline-keys" value="{{attr:library_pipeline.keys_path}}" aria-describedby="settings-pipeline-keys-help">
+              <div class="form-text" id="settings-pipeline-keys-help">A prod.keys file or a folder holding it. Empty uses the keys the application already found.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="settings-pipeline-trash">Trash folder</label>
+              <input class="form-control" type="text" name="pipeline_trash_folder" id="settings-pipeline-trash" value="{{attr:library_pipeline.trash_folder}}" aria-describedby="settings-pipeline-trash-help">
+              <div class="form-text" id="settings-pipeline-trash-help">A name (created inside each scan folder) or an absolute path.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="settings-pipeline-output">Output folder for merged XCIs</label>
+              <input class="form-control" type="text" name="pipeline_output_folder" id="settings-pipeline-output" value="{{attr:library_pipeline.output_folder}}" aria-describedby="settings-pipeline-output-help">
+              <div class="form-text" id="settings-pipeline-output-help">Empty puts each XCI beside its base NSP.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="settings-pipeline-name">Merged XCI name template</label>
+              <input class="form-control" type="text" name="pipeline_output_name_template" id="settings-pipeline-name" value="{{attr:library_pipeline.output_name_template}}" aria-describedby="settings-pipeline-name-help">
+              <div class="form-text" id="settings-pipeline-name-help">Use {BASE_NAME}, {TITLE_ID} or {TITLE_NAME}.</div>
+            </div>
+          </div>
+          <h5 class="mt-3">Peanuts Native</h5>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="pipeline_peanuts_check" id="settings-pipeline-peanuts-check" {{if library_pipeline.peanuts_check}}checked{{/if}}>
+            <label class="form-check-label" for="settings-pipeline-peanuts-check">Flag games whose version Peanuts Native does not support</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="pipeline_peanuts_include_missing" id="settings-pipeline-peanuts-missing" {{if library_pipeline.peanuts_include_missing}}checked{{/if}}>
+            <label class="form-check-label" for="settings-pipeline-peanuts-missing">List supported games that are not in the library</label>
+          </div>
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" name="pipeline_peanuts_refresh" id="settings-pipeline-peanuts-refresh" {{if library_pipeline.peanuts_refresh}}checked{{/if}}>
+            <label class="form-check-label" for="settings-pipeline-peanuts-refresh">Download the latest list (off: use the built-in list, works offline)</label>
+          </div>
+          <label class="form-label" for="settings-pipeline-peanuts-url">Peanuts list URL</label>
+          <input class="form-control" type="url" name="pipeline_peanuts_url" id="settings-pipeline-peanuts-url" value="{{attr:library_pipeline.peanuts_url}}" required>
+        </div>
+
+        <div class="settings-section">
           <h4>Data sources</h4>
           <p class="form-text">Changing data sources requires restarting the application.</p>
           <label class="form-label" for="settings-data-titles">Titles URL</label>
@@ -396,7 +457,35 @@
                   <button type="button" class="btn-close alert-dismiss" aria-label="Close"></button>
                     </div>
               {{/if}}
+              {{if peanuts && peanuts.enabled}}
+              <div class="peanuts-bar">
+                <span class="peanuts-status" role="status">{{>peanuts.status}}</span>
+                {{if peanuts.mismatches.length}}
+                <div class="form-check form-switch peanuts-filter">
+                  <input class="form-check-input" type="checkbox" id="library-peanuts-filter" {{if peanutsOnly}}checked{{/if}}>
+                  <label class="form-check-label" for="library-peanuts-filter">Peanuts mismatch ({{:peanuts.mismatches.length}})</label>
+                </div>
+                {{else}}
+                <span class="text-secondary">No Peanuts version mismatches.</span>
+                {{/if}}
+              </div>
+              {{/if}}
               <section id="library-table" class="content"></section>
+              {{if peanuts && peanuts.enabled && peanuts.missing.length}}
+              <details class="peanuts-missing">
+                <summary>Supported by Peanuts but not in library ({{:peanuts.missing.length}})</summary>
+                <div class="table-responsive">
+                  <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th scope="col">Game</th><th scope="col">Title ID</th><th scope="col">Supported versions</th></tr></thead>
+                    <tbody>
+                      {{for peanuts.missing}}
+                      <tr><td>{{>name}}{{if companion}} <span class="badge text-bg-info">companion</span>{{/if}}</td><td><code>{{>title_id}}</code></td><td>{{>supportedText}}</td></tr>
+                      {{/for}}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+              {{/if}}
           {{else}}
               <div class="alert center alert-warning" role="alert">
               {{if num_issues != 0}}
@@ -559,6 +648,145 @@
                   <button type="button" class="btn btn-outline-primary folder-set">Set Folder</button>
             </div>
         {{/if}}
+    </script>
+
+    <script id="pipelineTemplate" type="text/x-jsrender">
+      {{if folder}}
+      <div class="container pipeline-panel">
+        <section class="organization-section" aria-labelledby="pipeline-heading">
+          <h4 id="pipeline-heading">Library pipeline</h4>
+          <p class="text-secondary">Unpack archives, merge each game's base, update and DLC NSPs into one XCI, trim XCIs and clean up. Plan first: a plan is a dry run and changes nothing. Apply asks for confirmation, and removed files are only moved to <code>{{>trash_folder}}</code>, never deleted.</p>
+          <p class="mb-1"><strong>Folders:</strong></p>
+          <ul class="pipeline-folders">{{for folders}}<li><code>{{>#data}}</code></li>{{/for}}</ul>
+          <form id="pipeline-form" class="pipeline-form" novalidate>
+            <fieldset>
+              <legend class="visually-hidden">Stages</legend>
+              <div class="pipeline-stages">
+                <div class="form-check"><input class="form-check-input" type="checkbox" name="unpack" id="pipeline-unpack" {{if options.unpack}}checked{{/if}}><label class="form-check-label" for="pipeline-unpack">Unpack archives</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" name="merge" id="pipeline-merge" {{if options.merge}}checked{{/if}}><label class="form-check-label" for="pipeline-merge">Merge NSPs into XCI</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" name="cleanup" id="pipeline-cleanup" {{if options.cleanup}}checked{{/if}}><label class="form-check-label" for="pipeline-cleanup">Clean up (move to {{>trash_folder}})</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" name="trim" id="pipeline-trim" {{if options.trim}}checked{{/if}}><label class="form-check-label" for="pipeline-trim">Trim XCIs</label></div>
+              </div>
+            </fieldset>
+            <div class="row g-3 mt-1">
+              <div class="col-md-6">
+                <label class="form-label" for="pipeline-keys">prod.keys file or folder</label>
+                <input class="form-control" type="text" name="keys_path" id="pipeline-keys" value="{{attr:options.keys_path}}" placeholder="Keys the application found">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label" for="pipeline-output">Output folder for merged XCIs</label>
+                <div class="input-group">
+                  <input class="form-control" type="text" name="output_folder" id="pipeline-output" value="{{attr:options.output_folder}}" placeholder="Beside each base NSP">
+                  <button class="btn btn-outline-secondary pipeline-output-select" type="button">Browse</button>
+                </div>
+              </div>
+            </div>
+            <p class="form-text mt-2">These choices apply to this run. Defaults, the trash folder, the XCI name template and the Peanuts options are in Settings &gt; Library pipeline.</p>
+            <div class="organization-actions">
+              <button type="button" class="btn btn-primary pipeline-plan-action">Plan (dry run)</button>
+              <button type="button" class="btn btn-warning pipeline-apply-action">Apply…</button>
+            </div>
+          </form>
+        </section>
+        <div id="pipeline-results" aria-live="polite"></div>
+      </div>
+      {{else}}
+      <div class="alert center alert-warning" role="alert">
+          Local games folder is not set, please set the folder to get started
+      </div>
+      <div class="center">
+            <button type="button" class="btn btn-outline-primary folder-set">Set Folder</button>
+      </div>
+      {{/if}}
+    </script>
+
+    <script id="pipelineResultsTemplate" type="text/x-jsrender">
+      {{if error}}
+      <div class="alert alert-danger" role="alert">{{>error}}</div>
+      {{/if}}
+      {{if view}}
+      <section class="organization-section pipeline-results" aria-labelledby="pipeline-results-heading">
+        <h4 id="pipeline-results-heading">{{if view.apply}}Apply result{{else}}Plan{{/if}}</h4>
+        <p class="pipeline-headline">{{>view.headline}}</p>
+        {{if view.errors.length}}
+        <div class="alert alert-danger" role="alert"><ul class="mb-0">{{for view.errors}}<li>{{>#data}}</li>{{/for}}</ul></div>
+        {{/if}}
+        {{if view.warnings.length}}
+        <div class="alert alert-warning pipeline-warnings" role="status"><ul class="mb-0">{{for view.warnings}}<li>{{>#data}}</li>{{/for}}</ul></div>
+        {{/if}}
+        {{if view.trashFolders.length}}
+        <div class="pipeline-trash">
+          {{for view.trashFolders}}
+          <button type="button" class="btn btn-outline-secondary btn-sm pipeline-show-folder" data-path="{{attr:#data}}">Show {{>#data}}</button>
+          {{/for}}
+        </div>
+        {{/if}}
+        {{if view.peanuts}}
+        <p class="text-secondary">Peanuts Native: {{:view.peanuts.mismatches}} version mismatch(es), {{:view.peanuts.missing}} supported game(s) not in the library. See the Library tab.</p>
+        {{/if}}
+
+        <h5>Actions</h5>
+        {{if view.actions.length}}
+        <div class="table-responsive">
+          <table class="table table-sm align-middle pipeline-actions">
+            <thead><tr><th scope="col">#</th><th scope="col">Action</th><th scope="col">Sources</th><th scope="col">Output</th><th scope="col">Status</th><th scope="col">Reason</th></tr></thead>
+            <tbody>
+              {{for view.actions}}
+              <tr data-action-id="{{:id}}">
+                <td>{{:id}}{{if after}}<div class="text-secondary small">after {{:after}}</div>{{/if}}</td>
+                <td>{{>kind}}{{if size}}<div class="text-secondary small">{{>size}}</div>{{/if}}</td>
+                <td>{{for sources}}<div><code>{{>#data}}</code></div>{{/for}}</td>
+                <td>{{if output}}<code>{{>output}}</code>{{else trash_dir}}<code>{{>trash_dir}}</code>{{/if}}</td>
+                <td><span class="badge {{:statusClass}}">{{>status}}</span></td>
+                <td>{{>reason}}{{if note}}<div class="pipeline-note">{{>note}}</div>{{/if}}</td>
+              </tr>
+              {{/for}}
+            </tbody>
+          </table>
+        </div>
+        {{else}}
+        <p class="text-secondary">Nothing to do.</p>
+        {{/if}}
+
+        {{if view.space.length}}
+        <h5>Free space</h5>
+        <table class="table table-sm align-middle pipeline-space">
+          <thead><tr><th scope="col">Folder</th><th scope="col">Needed</th><th scope="col">Free</th><th scope="col">Status</th></tr></thead>
+          <tbody>
+            {{for view.space}}
+            <tr><td><code>{{>dir}}</code></td><td>{{>neededText}}</td><td>{{>freeText}}</td><td>{{if !known}}<span class="badge text-bg-secondary">unknown</span>{{else ok}}<span class="badge text-bg-success">OK</span>{{else}}<span class="badge text-bg-danger">not enough</span>{{/if}}</td></tr>
+            {{/for}}
+          </tbody>
+        </table>
+        {{/if}}
+
+        {{if view.archives.length}}
+        <h5>Archives</h5>
+        <table class="table table-sm align-middle pipeline-archives">
+          <thead><tr><th scope="col">Archive</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead>
+          <tbody>
+            {{for view.archives}}
+            <tr><td><code>{{>path}}</code></td><td>{{>status}}</td><td>{{if extracted && extracted.length}}{{:extracted.length}} file(s) extracted. {{/if}}{{if trashed_to}}Moved to <code>{{>trashed_to}}</code>. {{/if}}{{>error}}</td></tr>
+            {{/for}}
+          </tbody>
+        </table>
+        {{/if}}
+
+        {{if view.skipped.length}}
+        <details class="pipeline-skipped">
+          <summary>Skipped files ({{:view.skipped.length}})</summary>
+          <table class="table table-sm align-middle mb-0">
+            <thead><tr><th scope="col">File</th><th scope="col">Code</th><th scope="col">Reason</th></tr></thead>
+            <tbody>
+              {{for view.skipped}}
+              <tr><td><code>{{>path}}</code></td><td>{{>code}}</td><td>{{>reason}}</td></tr>
+              {{/for}}
+            </tbody>
+          </table>
+        </details>
+        {{/if}}
+      </section>
+      {{/if}}
     </script>
 
     <script id="organizationPreviewTemplate" type="text/x-jsrender">

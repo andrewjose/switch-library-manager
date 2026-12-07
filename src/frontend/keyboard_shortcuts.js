@@ -5,7 +5,9 @@ export const TAB_SHORTCUTS = [
     {target: "#dlc", label: "Missing DLC"},
     {target: "#organize", label: "Organize"},
     {target: "#status", label: "Issues"},
-    {target: "#settings", label: "Settings"}
+    {target: "#settings", label: "Settings"},
+    // Added after Settings so the shortcuts 1 to 7 keep their tabs.
+    {target: "#pipeline", label: "Library pipeline"}
 ];
 
 export const SHORTCUTS = [
