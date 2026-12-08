@@ -80,8 +80,10 @@ function Invoke-ExtractStep {
     $answer = Read-Host 'Extract now? (y/n)'
     if ($answer.Trim().ToLower() -eq 'y') {
         Write-Host 'Extracting (this can take a while for big archives)...'
-        # --apply with merge/cleanup/trim switched off = unpack only.
-        Invoke-Slm -ExtraArgs @('--apply', '-merge=false', '-cleanup=false', '-trim=false') -Label 'extract'
+        # Unpack runs before the planner, so an --only text that no action mentions
+        # skips every merge/trash/trim action: archives are extracted and moved to
+        # _to_delete, nothing else happens.
+        Invoke-Slm -ExtraArgs @('--apply', '--only', 'zz-extract-only-nothing-matches-this') -Label 'extract'
     } else {
         Write-Host 'Skipping extraction; the plan will only list the archives.'
     }
