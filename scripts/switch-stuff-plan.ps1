@@ -4,6 +4,8 @@
 # _to_delete (never deleted); the files inside are written next to the archive.
 # Step 2 is the dry-run plan only. Applying it is a separate step after you have reviewed it.
 # Close the Switch Library Manager window first (it locks the database).
+# -Yes skips the y/n question (unattended run). Progress is written to testdata\switch-stuff-status.txt.
+param([switch]$Yes)
 $ErrorActionPreference = "Stop"
 $repo   = Split-Path -Parent $PSScriptRoot
 $exe    = Join-Path $repo "src\build\bin\switch-library-manager.exe"
@@ -17,6 +19,16 @@ if (Get-Process -Name "switch-library-manager" -ErrorAction SilentlyContinue) {
     throw "Close the Switch Library Manager window first (it locks the database)."
 }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
+$statusFile = Join-Path $out "switch-stuff-status.txt"
+function Set-Status([string]$Line) {
+    Add-Content -LiteralPath $statusFile -Value ((Get-Date -Format "yyyy-MM-dd HH:mm:ss") + "  " + $Line)
+}
+Set-Content -LiteralPath $statusFile -Value ""
+Set-Status "STARTED run $stamp"
+trap {
+    Set-Status ("FAILED: " + $_.Exception.Message)
+    break
+}
 
 function Invoke-Slm([string[]]$ExtraArgs, [string]$Label) {
     $o = Join-Path $out "switch-stuff-$Label-$stamp.txt"
@@ -48,10 +60,13 @@ if ($archives.Count -eq 0) {
         Write-Host "WARNING: free space looks smaller than the archives; extraction may run out of room."
     }
     Write-Host "Archives the library already holds (same name and size) are skipped; the rest are unpacked."
-    $answer = Read-Host "Extract all of these now? (y/n)"
+    $answer = "y"
+    if (-not $Yes) { $answer = Read-Host "Extract all of these now? (y/n)" }
     if ($answer.Trim().ToLower() -eq "y") {
         Write-Host "Extracting (this can take a long time for big archives)..."
+        Set-Status ("EXTRACTING {0} archive(s), {1} GB" -f $archives.Count, [math]::Round($bytes / 1GB, 1))
         Invoke-Slm -ExtraArgs @("--apply", "--only", "zz-extract-only-nothing-matches-this") -Label "extract"
+        Set-Status "EXTRACT DONE (output: switch-stuff-extract-$stamp.txt)"
     } else {
         Write-Host "Skipped extraction; the plan will only list the archives."
     }
@@ -60,6 +75,8 @@ if ($archives.Count -eq 0) {
 # Step 2: full plan (dry run)
 Write-Host ""
 Write-Host "=== Full plan for $folder (nothing changes) ==="
+Set-Status "PLANNING"
 Invoke-Slm -ExtraArgs @("--plan") -Label "plan"
+Set-Status "PLAN DONE (output: switch-stuff-plan-$stamp.txt)"
 Write-Host ""
 Write-Host "Review the plan above. Nothing has been merged or removed."
