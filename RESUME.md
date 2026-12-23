@@ -255,3 +255,6 @@ NEXT: run-tests.cmd 6; then fix the truncated-NSP skip reason/block (step 4 FAIL
 ## 2026-12-23 14:21 PT - Eden check passed
 - Andrew: test XCIs in testdata\inbox-test\library are good in Eden. All testing for this round is done; code pushed (dbf959f).
 - Open: finished test copies can be deleted (ask first). App inbox settings point at F:\Switch stuff (inbox) and F:\XCI (library) - narrow the inbox before real use.
+
+## 2026-12-23 14:23 PT - test copies deleted
+- Andrew approved. Removed testdata\dqm-copy, sos-copy, graze-counter, inbox-test, gui-test, warn-test (~55 GB). Re-running the test steps needs fresh input copies.
