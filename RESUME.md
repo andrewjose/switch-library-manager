@@ -251,3 +251,7 @@ NEXT: run-tests.cmd 6; then fix the truncated-NSP skip reason/block (step 4 FAIL
 
 ## 2026-12-23 14:10 PT - committed and pushed
 - All work committed on feature/library-pipeline and pushed (Andrew asked). Remaining: Eden check of testdata\inbox-test\library.
+
+## 2026-12-23 14:21 PT - Eden check passed
+- Andrew: test XCIs in testdata\inbox-test\library are good in Eden. All testing for this round is done; code pushed (dbf959f).
+- Open: finished test copies can be deleted (ask first). App inbox settings point at F:\Switch stuff (inbox) and F:\XCI (library) - narrow the inbox before real use.
