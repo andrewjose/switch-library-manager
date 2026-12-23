@@ -2,7 +2,9 @@ package console
 
 import (
 	"flag"
+	"os"
 	"strconv"
+	"strings"
 
 	"go.uber.org/zap"
 )
@@ -51,11 +53,46 @@ type ConsoleFlags struct {
 	PeanutsRefresh flagValue
 	ReportJSON     flagValue
 	Only           flagValue
+	// Inbox selects an inbox run. Its value is the inbox folder; "" (a bare
+	// --inbox) means library_pipeline.inbox_folder from settings.
+	Inbox flagValue
+	// LibraryFolder is the XCI library of an inbox run (overrides
+	// library_pipeline.library_folder).
+	LibraryFolder flagValue
+	// Extract runs the extract phase (archives in the inbox are extracted
+	// beside themselves before the plan; nothing is moved or deleted).
+	Extract flagValue
 }
 
 // PipelineMode reports whether the console should run the library pipeline.
 func (f *ConsoleFlags) PipelineMode() bool {
-	return f != nil && (f.Plan.IsSet() && f.Plan.Bool() || f.Apply.IsSet() && f.Apply.Bool() || f.PeanutsFlags.IsSet() && f.PeanutsFlags.Bool())
+	return f != nil && (f.Plan.IsSet() && f.Plan.Bool() || f.Apply.IsSet() && f.Apply.Bool() || f.PeanutsFlags.IsSet() && f.PeanutsFlags.Bool() ||
+		f.Inbox.IsSet() || f.Extract.IsSet() && f.Extract.Bool())
+}
+
+// InboxRun reports whether the pipeline should run on an inbox folder.
+func (f *ConsoleFlags) InboxRun() bool {
+	return f != nil && f.Inbox.IsSet()
+}
+
+// normalizeArgs lets --inbox be given without a value (then the saved
+// library_pipeline.inbox_folder is used): a bare --inbox at the end or
+// followed by another flag becomes --inbox=.
+func normalizeArgs(args []string) []string {
+	out := make([]string, 0, len(args))
+	for i, a := range args {
+		if a == "--" {
+			return append(out, args[i:]...)
+		}
+		if a == "-inbox" || a == "--inbox" {
+			if i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
+				out = append(out, a+"=")
+				continue
+			}
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 var mode string
@@ -70,6 +107,8 @@ var (
 	pipelineKeys, pipelineOutputName, pipelineOutputFolder       string
 	pipelineTrashFolder, pipelineReportJSON, pipelineOnly        string
 	peanutsFlags, peanutsRefresh                                 bool
+	pipelineInbox, pipelineLibraryFolder                         string
+	pipelineExtract                                              bool
 )
 
 func InitializeFlags() {
@@ -98,7 +137,12 @@ func InitializeFlags() {
 	flag.StringVar(&pipelineOnly, "only", "", "library pipeline: only act on games whose files mention this text (a name, folder or title ID); a game's merge and moves stay together")
 	flag.StringVar(&pipelineReportJSON, "report-json", "", "library pipeline: also write the report as JSON to this file (- for stdout)")
 
-	flag.Parse()
+	flag.StringVar(&pipelineInbox, "inbox", "", "library pipeline: inbox run on this folder (new dumps, updates, DLC, archives); merged XCIs go to the library folder. A bare --inbox uses library_pipeline.inbox_folder")
+	flag.StringVar(&pipelineLibraryFolder, "library-folder", "", "library pipeline: XCI library folder of an inbox run (overrides library_pipeline.library_folder; default -f / paths.library_folder)")
+	flag.BoolVar(&pipelineExtract, "extract", false, "library pipeline: extract archives in the inbox beside themselves before the plan (archives are kept; default on with --apply when unpack is on)")
+
+	// flag.Parse with a bare --inbox allowed (see normalizeArgs).
+	_ = flag.CommandLine.Parse(normalizeArgs(os.Args[1:]))
 }
 
 var (
@@ -170,6 +214,9 @@ func GetFlagsValues() *ConsoleFlags {
 		PeanutsRefresh: bools("peanuts-refresh", peanutsRefresh),
 		ReportJSON:     visited("report-json", pipelineReportJSON),
 		Only:           visited("only", pipelineOnly),
+		Inbox:          visited("inbox", pipelineInbox),
+		LibraryFolder:  visited("library-folder", pipelineLibraryFolder),
+		Extract:        bools("extract", pipelineExtract),
 	}
 
 	return consoleFlagsInstance
@@ -190,7 +237,8 @@ func LogFlags(sugar *zap.SugaredLogger) {
 		{"plan", values.Plan}, {"apply", values.Apply}, {"unpack", values.Unpack}, {"merge", values.Merge},
 		{"cleanup", values.Cleanup}, {"trim", values.Trim}, {"keys", values.Keys}, {"output-name", values.OutputName},
 		{"output-folder", values.OutputFolder}, {"trash-folder", values.TrashFolder}, {"peanuts-flags", values.PeanutsFlags},
-		{"peanuts-refresh", values.PeanutsRefresh}, {"report-json", values.ReportJSON},
+		{"peanuts-refresh", values.PeanutsRefresh}, {"report-json", values.ReportJSON}, {"only", values.Only},
+		{"inbox", values.Inbox}, {"library-folder", values.LibraryFolder}, {"extract", values.Extract},
 	} {
 		if f.value.IsSet() {
 			logFlag(sugar, f.name, f.value)

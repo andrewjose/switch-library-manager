@@ -85,6 +85,72 @@ func pipelineRequestFrom(p settings.LibraryPipelineSettings, f *console.ConsoleF
 	return req, nil
 }
 
+// wantsInboxRun reports whether the flags ask for an inbox run: --inbox, or
+// --extract with a saved library_pipeline.inbox_folder.
+func wantsInboxRun(p settings.LibraryPipelineSettings, f *console.ConsoleFlags) bool {
+	if f == nil {
+		return false
+	}
+	return f.InboxRun() || (f.Extract.IsSet() && f.Extract.Bool() && strings.TrimSpace(p.InboxFolder) != "")
+}
+
+// applyInbox turns the request into an inbox run when the flags ask for one.
+// Inbox: --inbox <dir>, else library_pipeline.inbox_folder. Library folder:
+// --library-folder, else library_pipeline.library_folder, else
+// fallbackLibrary (-f or paths.library_folder). Merged XCIs go to the
+// library folder unless --output-folder is given (output_folder from
+// settings does not apply to inbox runs). The extract phase runs with
+// --extract, and by default with --apply when unpacking is on.
+func applyInbox(req *pipelineRequest, p settings.LibraryPipelineSettings, f *console.ConsoleFlags, fallbackLibrary string) error {
+	if !wantsInboxRun(p, f) {
+		switch {
+		case f != nil && f.Extract.IsSet() && f.Extract.Bool():
+			return errors.New("--extract needs an inbox: pass --inbox <folder> or set library_pipeline.inbox_folder")
+		case f != nil && f.LibraryFolder.IsSet():
+			return errors.New("--library-folder is only used with --inbox")
+		}
+		return nil
+	}
+	inbox := strings.TrimSpace(f.Inbox.String())
+	if inbox == "" {
+		inbox = strings.TrimSpace(p.InboxFolder)
+	}
+	if inbox == "" {
+		return errors.New("no inbox folder: pass --inbox <folder> or set library_pipeline.inbox_folder in settings.json")
+	}
+	lib := strings.TrimSpace(f.LibraryFolder.String())
+	if lib == "" {
+		lib = strings.TrimSpace(p.LibraryFolder)
+	}
+	if lib == "" {
+		lib = strings.TrimSpace(fallbackLibrary)
+	}
+	if lib == "" {
+		return errors.New("no library folder for the inbox run: pass --library-folder <folder> or set library_pipeline.library_folder")
+	}
+	var err error
+	if inbox, err = filepath.Abs(inbox); err != nil {
+		return fmt.Errorf("inbox folder: %w", err)
+	}
+	if lib, err = filepath.Abs(lib); err != nil {
+		return fmt.Errorf("library folder: %w", err)
+	}
+	if err := library.ValidateInboxFolders(lib, inbox); err != nil {
+		return err
+	}
+	o := &req.Options
+	o.Inbox, o.LibraryFolder, o.Folders = inbox, lib, nil
+	if !f.OutputFolder.IsSet() {
+		o.OutputFolder = "" // the library folder (library.Run's default)
+	}
+	if f.Extract.IsSet() {
+		o.Extract = f.Extract.Bool()
+	} else {
+		o.Extract = o.Apply && o.Unpack
+	}
+	return nil
+}
+
 // runPipeline is the console's library pipeline mode (--plan, --apply,
 // --peanuts-flags). It needs no network unless the Peanuts refresh is on.
 func (c *Console) runPipeline(settingsObj *settings.AppSettings) {
@@ -102,7 +168,8 @@ func (c *Console) runPipelineTo(out io.Writer, settingsObj *settings.AppSettings
 		libraryFolder = c.consoleFlags.NspFolder.String()
 	}
 	folders := library.Folders(libraryFolder, settingsObj.Paths.ScanFolders)
-	if len(folders) == 0 {
+	inboxRun := wantsInboxRun(settingsObj.Pipeline(), c.consoleFlags)
+	if len(folders) == 0 && !inboxRun {
 		return errors.New("no folder to scan; set paths.library_folder in settings.json or pass -f")
 	}
 	recursive := settingsObj.Scan.Recursive
@@ -112,6 +179,12 @@ func (c *Console) runPipelineTo(out io.Writer, settingsObj *settings.AppSettings
 	req, err := pipelineRequestFrom(settingsObj.Pipeline(), c.consoleFlags, folders, recursive)
 	if err != nil {
 		return err
+	}
+	if err := applyInbox(&req, settingsObj.Pipeline(), c.consoleFlags, libraryFolder); err != nil {
+		return err
+	}
+	if req.Options.Inbox != "" {
+		fmt.Fprintf(out, "Inbox run: %s -> library %s\n", req.Options.Inbox, req.Options.LibraryFolder)
 	}
 
 	// Keys: the scan reads them through the settings singleton; the builder

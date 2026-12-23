@@ -103,6 +103,37 @@ func TestInspectUsesRealDataEndWhenHeaderUnderstates(t *testing.T) {
 	}
 }
 
+// cutXci builds an XCI whose secure partition holds a real inner HFS0 but
+// declares extra bytes, then keeps only keep bytes after the inner files.
+func cutXci(t *testing.T, keep int) []byte {
+	t.Helper()
+	inner := buildHfs0([]string{"a.nca", "b.cnmt.nca"}, []int{3000, 700})
+	img := buildXci(t, false, len(inner)+1000, 100, 0xF000+0x57+len(inner)+1000)
+	copy(img[0xF000+0x57:], inner)
+	return img[:0xF000+0x57+len(inner)+keep]
+}
+
+func TestInspectAcceptsCutPadding(t *testing.T) {
+	for _, keep := range []int{0, 100, 512} {
+		img := cutXci(t, keep)
+		info, err := Inspect(bytes.NewReader(img), int64(len(img)))
+		if err != nil {
+			t.Fatalf("keep=%d: %v", keep, err)
+		}
+		if info.TrimmedSize > int64(len(img)) {
+			t.Errorf("keep=%d: trimmed %d of %d", keep, info.TrimmedSize, len(img))
+		}
+	}
+}
+
+func TestInspectStillRejectsLostFileData(t *testing.T) {
+	img := cutXci(t, 0)
+	img = img[:len(img)-10] // cuts into b.cnmt.nca
+	if _, err := Inspect(bytes.NewReader(img), int64(len(img))); err == nil {
+		t.Fatal("expected a truncation error")
+	}
+}
+
 func TestInspectRejects(t *testing.T) {
 	cases := map[string][]byte{
 		"empty":     {},

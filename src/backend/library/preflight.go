@@ -54,8 +54,19 @@ func preflight(actions []ActionReport, opts Options, deps Deps) []SpaceCheck {
 				if err := regularFile(s); err != nil {
 					block(a, err.Error())
 				}
+				if why := truncatedNSPReason(s); why != "" {
+					block(a, why)
+				}
 				if why, bad := opts.unreadableXCI[pathKey(s)]; bad {
 					block(a, "source XCI looks truncated or damaged ("+why+"): "+filepath.Base(s))
+				}
+			}
+			// Read-only look at the key generations the game needs.
+			if a.Status != StatusBlocked {
+				if kc, ok := deps.Builder.(keyChecker); ok && deps.Builder != nil {
+					if short := kc.CheckKeys(a.Sources); short != nil {
+						block(a, keyShortfallReason(short))
+					}
 				}
 			}
 			k := pathKey(a.Output)

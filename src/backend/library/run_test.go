@@ -655,11 +655,15 @@ func TestRunSkipsArchivesAlreadyInLibrary(t *testing.T) {
 	if unpackCalls["dup.zip"] != 0 || unpackCalls["new.zip"] != 1 || unpackCalls["enc.zip"] != 1 {
 		t.Errorf("unpack calls %v", unpackCalls)
 	}
-	if _, err := os.Stat(filepath.Join(root, "dup.zip")); err != nil {
-		t.Error("a skipped archive must be left where it is")
+	if _, err := os.Stat(filepath.Join(root, "dup.zip")); err == nil {
+		t.Error("with cleanup on, an archive already in the library goes to the trash folder")
+	}
+	if _, err := os.Stat(filepath.Join(root, "_to_delete", "dup.zip")); err != nil {
+		t.Errorf("dup.zip should be in the trash folder: %v", err)
 	}
 
-	// Without ListArchive nothing is skipped.
+	// Without ListArchive nothing is skipped (a new file, so the processed-archives record does not match it).
+	write(t, filepath.Join(root, "dup.zip"), 6)
 	deps.ListArchive = nil
 	unpackCalls = map[string]int{}
 	if _, err := Run(context.Background(), Options{Folders: []string{root}, Recursive: true, Apply: true, Unpack: true}, deps); err != nil {
@@ -796,5 +800,44 @@ func TestVolumeFiles(t *testing.T) {
 		if got := names(first); got != want {
 			t.Errorf("%s: got %s want %s", first, got, want)
 		}
+	}
+}
+
+func TestRunSkipsFilesThatAreNotArchives(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "empty.zip"), 0)
+	write(t, filepath.Join(root, "._stub.zip"), 5)
+	write(t, filepath.Join(root, "broken.zip"), 5)
+	unpackCalls := map[string]int{}
+	unpack := func(archive, dest string) ([]string, error) {
+		unpackCalls[filepath.Base(archive)]++
+		return nil, nil
+	}
+	list := func(archive string) ([]ArchiveEntry, error) {
+		switch filepath.Base(archive) {
+		case "._stub.zip":
+			return nil, errors.New("zip: not a valid zip file")
+		}
+		return nil, errors.New("password protected")
+	}
+	deps := Deps{Scanner: &fakeScanner{}, Unpack: unpack, ListArchive: list}
+	for _, apply := range []bool{false, true} {
+		r, err := Run(context.Background(), Options{Folders: []string{root}, Recursive: true, Apply: apply, Unpack: true}, deps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		status := map[string]ArchiveReport{}
+		for _, a := range r.Archives {
+			status[filepath.Base(a.Path)] = a
+		}
+		if status["empty.zip"].Status != StatusSkipped || status["._stub.zip"].Status != StatusSkipped {
+			t.Errorf("apply=%v: empty and stub files must be skipped: %+v", apply, r.Archives)
+		}
+		if status["broken.zip"].Status == StatusSkipped {
+			t.Errorf("apply=%v: an unreadable-for-other-reasons archive must still go to the unpack stage: %+v", apply, status["broken.zip"])
+		}
+	}
+	if unpackCalls["empty.zip"] != 0 || unpackCalls["._stub.zip"] != 0 || unpackCalls["broken.zip"] != 1 {
+		t.Errorf("unpack calls %v", unpackCalls)
 	}
 }

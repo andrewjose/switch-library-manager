@@ -80,3 +80,46 @@ func TestPipelineFlags(t *testing.T) {
 		t.Fatalf("values: %+v", got)
 	}
 }
+
+func TestInboxFlags(t *testing.T) {
+	originalFlags, originalArgs, originalInstance := flag.CommandLine, os.Args, consoleFlagsInstance
+	originalInbox, originalLib, originalExtract := pipelineInbox, pipelineLibraryFolder, pipelineExtract
+	t.Cleanup(func() {
+		flag.CommandLine, os.Args, consoleFlagsInstance = originalFlags, originalArgs, originalInstance
+		pipelineInbox, pipelineLibraryFolder, pipelineExtract = originalInbox, originalLib, originalExtract
+	})
+	parse := func(args ...string) *ConsoleFlags {
+		flag.CommandLine = flag.NewFlagSet("slm", flag.ContinueOnError)
+		os.Args = append([]string{"slm"}, args...)
+		consoleFlagsInstance = nil
+		pipelineInbox, pipelineLibraryFolder, pipelineExtract = "", "", false
+		InitializeFlags()
+		return GetFlagsValues()
+	}
+
+	got := parse()
+	if got.InboxRun() || got.Inbox.IsSet() || got.LibraryFolder.IsSet() || got.Extract.IsSet() || (*ConsoleFlags)(nil).InboxRun() {
+		t.Fatalf("defaults: %+v", got)
+	}
+	got = parse("--inbox", "D:/Inbox", "--library-folder", "E:/XCI", "--extract", "--apply")
+	if !got.InboxRun() || !got.PipelineMode() || got.Inbox.String() != "D:/Inbox" || got.LibraryFolder.String() != "E:/XCI" ||
+		!got.Extract.Bool() || !got.Apply.Bool() {
+		t.Fatalf("values: %+v", got)
+	}
+	// A bare --inbox (saved inbox folder), at the end or before a flag.
+	for _, args := range [][]string{{"--inbox"}, {"-inbox", "--plan"}, {"--inbox", "-extract"}, {"--inbox="}} {
+		got = parse(args...)
+		if !got.InboxRun() || !got.PipelineMode() || got.Inbox.String() != "" {
+			t.Errorf("%v: %+v", args, got.Inbox)
+		}
+	}
+	if got := parse("--inbox", "--extract"); !got.Extract.Bool() {
+		t.Error("--extract after a bare --inbox lost")
+	}
+	if !parse("--extract").PipelineMode() || parse("--extract=false").PipelineMode() {
+		t.Error("--extract pipeline mode")
+	}
+	if got := normalizeArgs([]string{"--", "--inbox"}); len(got) != 2 || got[1] != "--inbox" {
+		t.Errorf("after --: %v", got)
+	}
+}

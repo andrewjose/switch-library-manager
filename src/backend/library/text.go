@@ -31,6 +31,12 @@ func WriteText(w io.Writer, r *Report, o TextOptions) error {
 	p.f("Folders: %s\n", strings.Join(r.Folders, ", "))
 	p.f("Stages: unpack=%v merge=%v cleanup=%v trim=%v; builder ready=%v\n",
 		r.Options.Unpack, r.Options.Merge, r.Options.Cleanup, r.Options.Trim, r.Options.BuilderReady)
+	if r.Options.Inbox != "" {
+		p.f("Inbox: %s -> library %s (merged XCIs go to %s)\n", r.Options.Inbox, r.Options.LibraryFolder, r.Options.OutputFolder)
+	}
+	if r.Extract != nil {
+		writeExtract(p, r.Extract)
+	}
 
 	if len(r.Archives) > 0 {
 		p.f("\nArchives (%d):\n", len(r.Archives))
@@ -116,6 +122,54 @@ func WriteText(w io.Writer, r *Report, o TextOptions) error {
 	}
 	p.f("  writes about %s, trims %s\n", humanBytes(s.BytesToWrite), humanBytes(s.BytesTrimmed))
 	return p.err
+}
+
+// WriteExtractText prints an extract report on its own (extract-only runs).
+func WriteExtractText(w io.Writer, r *ExtractReport) error {
+	if r == nil {
+		return nil
+	}
+	p := &printer{w: w}
+	writeExtract(p, r)
+	for _, wn := range r.Warnings {
+		p.f("Warning: %s\n", wn)
+	}
+	for _, e := range r.Errors {
+		p.f("Error: %s\n", e)
+	}
+	return p.err
+}
+
+func writeExtract(p *printer, r *ExtractReport) {
+	if r.DryRun {
+		p.f("\nExtract phase (dry run, nothing written), %d archive(s):\n", len(r.Archives))
+	} else {
+		p.f("\nExtract phase (archives stay where they are), %d archive(s):\n", len(r.Archives))
+	}
+	for _, a := range r.Archives {
+		p.f("  [%s] %s", a.Status, a.Path)
+		switch {
+		case len(a.Extracted) > 0:
+			p.f(" -> %d file(s), %s", len(a.Extracted), humanBytes(a.Bytes))
+		case a.Status == StatusPlanned:
+			p.f(" -> %d file(s), about %s", len(a.Files)-len(a.Kept), humanBytes(a.Bytes))
+		}
+		if a.Reason != "" {
+			p.f(" (%s)", a.Reason)
+		}
+		if a.Error != "" {
+			p.f(" (%s)", a.Error)
+		}
+		p.f("\n")
+	}
+	for _, s := range r.Space {
+		if s.Known && !s.OK {
+			p.f("  Not enough free space in %s: needs about %s, %s free\n", s.Dir, humanBytes(s.Needed), humanBytes(s.Free))
+		}
+	}
+	s := r.Summary
+	p.f("  extract: %d done, %d planned, %d skipped, %d failed, %d blocked; %d file(s), %s\n",
+		s.Done, s.Planned, s.Skipped, s.Failed, s.Blocked, s.Files, humanBytes(s.Bytes))
 }
 
 func writePeanuts(p *printer, pr *PeanutsReport, missingList bool) {

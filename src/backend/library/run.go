@@ -20,7 +20,20 @@ import (
 // dry run that only plans.
 type Options struct {
 	// Folders are the scan roots (library folder first, then scan folders).
+	// Ignored for an inbox run (Inbox set), which scans [LibraryFolder, Inbox].
 	Folders []string
+	// Inbox makes this an inbox run: new dumps, updates, DLC and archives
+	// land in Inbox, LibraryFolder holds the XCI library. The run scans
+	// [LibraryFolder, Inbox], writes merged XCIs to OutputFolder (default
+	// LibraryFolder) and moves covered sources and settled archives to the
+	// trash folder. Both must be absolute and separate (ValidateInboxFolders).
+	Inbox         string
+	LibraryFolder string
+	// Extract runs the extract phase (see Extract) on the inbox before the
+	// other stages, so the plan sees the files inside archives. It is the
+	// only step that writes in a plan-mode run, and it only adds files (the
+	// archives and every existing file stay). Needs Inbox.
+	Extract bool
 	// Recursive controls archive discovery; the scan itself uses the
 	// Scanner's own setting.
 	Recursive bool
@@ -93,9 +106,23 @@ func Run(ctx context.Context, opts Options, deps Deps) (*Report, error) {
 	if deps.Scanner == nil {
 		return nil, errors.New("library pipeline: no scanner")
 	}
-	folders := make([]string, 0, len(opts.Folders))
+	if opts.Extract && strings.TrimSpace(opts.Inbox) == "" {
+		return nil, errors.New("library pipeline: the extract phase needs an inbox folder")
+	}
+	scanRoots := opts.Folders
+	if strings.TrimSpace(opts.Inbox) != "" {
+		if err := ValidateInboxFolders(opts.LibraryFolder, opts.Inbox); err != nil {
+			return nil, fmt.Errorf("library pipeline: %w", err)
+		}
+		opts.Inbox, opts.LibraryFolder = filepath.Clean(strings.TrimSpace(opts.Inbox)), filepath.Clean(strings.TrimSpace(opts.LibraryFolder))
+		scanRoots = []string{opts.LibraryFolder, opts.Inbox}
+		if strings.TrimSpace(opts.OutputFolder) == "" {
+			opts.OutputFolder = opts.LibraryFolder
+		}
+	}
+	folders := make([]string, 0, len(scanRoots))
 	seen := map[string]bool{}
-	for _, f := range opts.Folders {
+	for _, f := range scanRoots {
 		if strings.TrimSpace(f) == "" || seen[pathKey(f)] {
 			continue
 		}
@@ -131,29 +158,75 @@ func Run(ctx context.Context, opts Options, deps Deps) (*Report, error) {
 		Space: []SpaceCheck{}, Warnings: []string{}, Errors: []string{},
 		Options: RunFlags{Unpack: opts.Unpack, Merge: opts.Merge, Cleanup: opts.Cleanup, Trim: opts.Trim,
 			TrashFolder: opts.TrashFolder, OutputFolder: opts.OutputFolder, OutputName: opts.OutputName,
-			BuilderReady: deps.Builder != nil}}
+			BuilderReady: deps.Builder != nil, Inbox: opts.Inbox, LibraryFolder: opts.LibraryFolder, Extract: opts.Extract}}
 	if opts.Apply {
 		r.Mode = ModeApply
 	}
 	defer func() { r.FinishedAt = deps.Now() }()
+	excluded := func(p string) bool { return InTrash(p, folders, opts.TrashFolder) || InStaging(p) }
+
+	// 0. extract (inbox runs, on request)
+	extractFailed := map[string]string{}
+	extracted := map[string]bool{}
+	if opts.Extract {
+		er, err := Extract(ctx, ExtractOptions{Inbox: []string{opts.Inbox}, Known: folders, Recursive: opts.Recursive,
+			TrashFolder: opts.TrashFolder}, deps)
+		if err != nil {
+			r.Errors = append(r.Errors, err.Error())
+		} else {
+			r.Extract = er
+			for _, w := range er.Warnings {
+				r.Warnings = append(r.Warnings, "extract: "+w)
+			}
+			for _, a := range er.Archives {
+				switch a.Status {
+				case StatusDone:
+					extracted[pathKey(a.Path)] = true
+				case StatusFailed, StatusBlocked:
+					why := a.Error
+					if why == "" {
+						why = a.Reason
+					}
+					extractFailed[pathKey(a.Path)] = why
+				}
+			}
+			if er.Summary.Failed+er.Summary.Blocked > 0 {
+				r.Warnings = append(r.Warnings, fmt.Sprintf("extract: %d archive(s) could not be extracted; their contents are not in this run", er.Summary.Failed+er.Summary.Blocked))
+			}
+		}
+	}
 
 	// 1. unpack
 	if opts.Unpack && deps.Unpack != nil {
 		progress("unpack", 0, 0, "looking for archives")
-		archives, errs := FindArchives(folders, opts.Recursive, func(p string) bool { return InTrash(p, folders, opts.TrashFolder) })
+		archives, errs := FindArchives(folders, opts.Recursive, excluded)
 		r.Warnings = append(r.Warnings, errs...)
 		var known map[string]bool
 		if deps.ListArchive != nil && len(archives) > 0 {
 			progress("unpack", 0, len(archives), "checking archives against the library")
-			known = indexSwitchFiles(folders, opts.Recursive, func(p string) bool { return InTrash(p, folders, opts.TrashFolder) })
+			known = indexSwitchFiles(folders, opts.Recursive, excluded)
 		}
 		pending := 0
 		for i, a := range archives {
 			ar := ArchiveReport{Path: a, Status: StatusPlanned}
+			if st, err := os.Stat(a); err == nil && st.Size() == 0 {
+				ar.Status = StatusSkipped
+				ar.Reason = "empty file (0 bytes); not an archive"
+				r.Archives = append(r.Archives, ar)
+				continue
+			}
 			if known != nil {
-				// Errors (encrypted, multi-volume, unreadable) fall through
-				// so the unpack stage reports them as before.
-				if entries, err := deps.ListArchive(a); err == nil {
+				// Other errors (encrypted, multi-volume, unreadable) fall
+				// through so the unpack stage reports them as before; only
+				// a file that is plainly not an archive is skipped here.
+				entries, err := deps.ListArchive(a)
+				if err != nil && notAnArchive(err) {
+					ar.Status = StatusSkipped
+					ar.Reason = "not a readable archive (" + err.Error() + "); not unpacked"
+					r.Archives = append(r.Archives, ar)
+					continue
+				}
+				if err == nil {
 					if len(entries) == 0 {
 						ar.Status = StatusSkipped
 						ar.Reason = "no NSP/XCI/NSZ/XCZ files inside (nothing to unpack)"
@@ -163,10 +236,20 @@ func Run(ctx context.Context, opts Options, deps Deps) (*Report, error) {
 					if archiveCovered(entries, known) {
 						ar.Status = StatusSkipped
 						ar.Reason = fmt.Sprintf("already in the library (%d file(s) with the same name and size); not unpacked", len(entries))
+						if extracted[pathKey(a)] {
+							ar.Reason = fmt.Sprintf("contents extracted by the extract phase (%d file(s)); not unpacked again", len(entries))
+						}
+						settleCoveredArchive(&ar, a, opts, folders, deps)
 						r.Archives = append(r.Archives, ar)
 						continue
 					}
 				}
+			}
+			if why, failed := extractFailed[pathKey(a)]; failed {
+				// The extract phase already tried this archive in this run.
+				ar.Status, ar.Reason = StatusSkipped, "not extracted: "+why
+				r.Archives = append(r.Archives, ar)
+				continue
 			}
 			pending++
 			if opts.Apply {
@@ -181,7 +264,11 @@ func Run(ctx context.Context, opts Options, deps Deps) (*Report, error) {
 			r.Archives = append(r.Archives, ar)
 		}
 		if !opts.Apply && pending > 0 {
-			r.Warnings = append(r.Warnings, fmt.Sprintf("%d archive(s) will be unpacked first by --apply; their contents are not in this plan", pending))
+			msg := fmt.Sprintf("%d archive(s) will be unpacked first by --apply; their contents are not in this plan", pending)
+			if opts.Inbox != "" && !opts.Extract {
+				msg += " (run the extract phase, --extract, to include them)"
+			}
+			r.Warnings = append(r.Warnings, msg)
 		}
 	}
 
@@ -193,6 +280,8 @@ func Run(ctx context.Context, opts Options, deps Deps) (*Report, error) {
 	}
 	r.Warnings = append(r.Warnings, scan.Warnings...)
 	opts.unreadableXCI = scan.UnreadableXCI
+	truncated, unknown := markTruncated(scan.Skipped)
+	r.Warnings = append(r.Warnings, unknown...)
 
 	// 3. plan
 	plan := pipeline.Make(scan.Files, pipeline.Options{Merge: opts.Merge, Cleanup: opts.Cleanup, Trim: opts.Trim,
@@ -225,6 +314,7 @@ func Run(ctx context.Context, opts Options, deps Deps) (*Report, error) {
 	}
 
 	applySelection(r.Actions, opts)
+	blockTruncatedGames(r.Actions, scan.Files, truncated)
 
 	// 4. preflight
 	progress("preflight", 0, len(r.Actions), "checking destinations")
@@ -239,6 +329,7 @@ func Run(ctx context.Context, opts Options, deps Deps) (*Report, error) {
 			r.Errors = append(r.Errors, "rescan after apply failed: "+err.Error())
 		} else {
 			scan = after
+			markTruncated(after.Skipped)
 			r.Skipped = append(r.Skipped[:0], after.Skipped...)
 		}
 	} else {
@@ -268,7 +359,7 @@ func scanAndAdapt(deps Deps, opts Options, folders []string) (ScanResult, error)
 		inspect = nil
 	}
 	return Adapt(in, AdaptOptions{Inspect: inspect, Exclude: func(p string) bool {
-		return InTrash(p, folders, opts.TrashFolder)
+		return InTrash(p, folders, opts.TrashFolder) || InStaging(p)
 	}}), nil
 }
 
@@ -298,8 +389,25 @@ func outputNamer(scan ScanResult, opts Options) func(string) string {
 		if dir == "" {
 			dir = filepath.Dir(basePath)
 		}
-		return filepath.Join(dir, outputFileName(opts.OutputName, basePath, g.id, g.name, g.ver))
+		name := outputFileName(opts.OutputName, basePath, g.id, g.name, g.ver)
+		if strings.EqualFold(filepath.Ext(basePath), ".xci") {
+			name = bumpVersionTag(name, g.ver)
+		}
+		return filepath.Join(dir, name)
 	}
+}
+
+// notAnArchive reports whether a listing error means the file is not an
+// archive at all (wrong or missing signature, as with macOS "._" stubs),
+// as opposed to an archive that is encrypted, split or damaged.
+func notAnArchive(err error) bool {
+	m := strings.ToLower(err.Error())
+	for _, s := range []string{"not a valid zip", "signature not found", "bad signature", "invalid signature", "not a valid 7"} {
+		if strings.Contains(m, s) {
+			return true
+		}
+	}
+	return false
 }
 
 func unpackOne(ar *ArchiveReport, archive string, opts Options, folders []string, deps Deps) {
@@ -310,20 +418,41 @@ func unpackOne(ar *ArchiveReport, archive string, opts Options, folders []string
 		return
 	}
 	ar.Status = StatusDone
+	trashArchive(ar, archive, "archive unpacked", opts, folders, deps)
+}
+
+// settleCoveredArchive handles an archive that is not unpacked because its
+// files are already in the library. With cleanup on it is moved to the trash
+// folder like an unpacked one: a plan says so, an apply does it. Nothing
+// remembers it afterwards: an archive that comes back is judged against the
+// library as it is then, so a lost XCI can be rebuilt from it.
+func settleCoveredArchive(ar *ArchiveReport, archive string, opts Options, folders []string, deps Deps) {
+	if !opts.Cleanup {
+		return
+	}
+	if !opts.Apply {
+		ar.Reason += "; will be moved to the trash folder"
+		return
+	}
+	trashArchive(ar, archive, "archive already in the library", opts, folders, deps)
+}
+
+// trashArchive moves an archive (all volumes of a set) to the trash folder.
+func trashArchive(ar *ArchiveReport, archive, why string, opts Options, folders []string, deps Deps) {
 	volumes := volumeFiles(archive)
 	if !opts.Cleanup || (len(volumes) == 1 && isVolumeSet(archive)) {
 		return
 	}
 	trash := TrashDirFor(archive, folders, opts.TrashFolder)
 	plan := pipeline.Plan{Actions: []pipeline.Action{{ID: 1, Kind: pipeline.ActionTrash, Sources: volumes,
-		Reason: "archive unpacked"}}}
+		Reason: why}}}
 	if !deps.SameVolume(archive, existingAncestor(trash)) {
-		ar.Error = "unpacked; archive kept because the trash folder is on another drive"
+		ar.Error = "archive kept because the trash folder is on another drive"
 		return
 	}
 	out := pipeline.Execute(plan, pipeline.ExecOptions{TrashDir: trash})
 	if len(out) == 1 && out[0].Err != nil {
-		ar.Error = "unpacked; moving the archive to the trash folder failed: " + out[0].Err.Error()
+		ar.Error = "moving the archive to the trash folder failed: " + out[0].Err.Error()
 		return
 	}
 	if len(out) == 1 {

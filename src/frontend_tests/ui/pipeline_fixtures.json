@@ -11,7 +11,9 @@
     "peanuts_check": true,
     "peanuts_include_missing": true,
     "peanuts_refresh": false,
-    "peanuts_url": "https://raw.githubusercontent.com/igawa6/peanuts-native/main/peanuts/games.json"
+    "peanuts_url": "https://raw.githubusercontent.com/igawa6/peanuts-native/main/peanuts/games.json",
+    "inbox_folder": "",
+    "library_folder": ""
   },
   "peanuts": {
     "source": "snapshot",
@@ -475,5 +477,104 @@
       "warnings": [],
       "errors": []
     }
+  },
+  "inboxFolders": {
+    "inbox_folder": "/synthetic/inbox",
+    "library_folder": "/synthetic/xci"
+  },
+  "extract": {
+    "dry_run": false,
+    "started_at": "2026-12-14T12:00:00Z",
+    "finished_at": "2026-12-14T12:01:00Z",
+    "folders": [
+      "/synthetic/inbox"
+    ],
+    "archives": [
+      {
+        "path": "/synthetic/inbox/Cobalt Quest.zip",
+        "status": "done",
+        "dest": "/synthetic/inbox",
+        "files": [
+          "Cobalt Quest.nsp"
+        ],
+        "extracted": [
+          "/synthetic/inbox/Cobalt Quest.nsp"
+        ],
+        "bytes": 1048576
+      },
+      {
+        "path": "/synthetic/inbox/Old Pack.zip",
+        "status": "skipped",
+        "reason": "already extracted or already in the library",
+        "bytes": 0
+      },
+      {
+        "path": "/synthetic/inbox/Broken \u003c1\u003e.rar",
+        "status": "failed",
+        "error": "archive is encrypted",
+        "bytes": 0
+      }
+    ],
+    "space": [
+      {
+        "dir": "/synthetic/inbox",
+        "needed": 1048576,
+        "free": 107374182400,
+        "known": true,
+        "ok": true
+      }
+    ],
+    "summary": {
+      "archives": 3,
+      "planned": 0,
+      "done": 1,
+      "skipped": 1,
+      "failed": 1,
+      "blocked": 0,
+      "files": 1,
+      "bytes": 1048576
+    },
+    "warnings": [],
+    "errors": []
+  },
+  "extractDry": {
+    "dry_run": true,
+    "started_at": "2026-12-14T12:00:00Z",
+    "finished_at": "2026-12-14T12:01:00Z",
+    "folders": [
+      "/synthetic/inbox"
+    ],
+    "archives": [
+      {
+        "path": "/synthetic/inbox/Cobalt Quest.zip",
+        "status": "planned",
+        "dest": "/synthetic/inbox",
+        "files": [
+          "Cobalt Quest.nsp"
+        ],
+        "bytes": 1048576
+      }
+    ],
+    "space": [
+      {
+        "dir": "/synthetic/inbox",
+        "needed": 1048576,
+        "free": 107374182400,
+        "known": true,
+        "ok": true
+      }
+    ],
+    "summary": {
+      "archives": 1,
+      "planned": 1,
+      "done": 0,
+      "skipped": 0,
+      "failed": 0,
+      "blocked": 0,
+      "files": 1,
+      "bytes": 1048576
+    },
+    "warnings": [],
+    "errors": []
   }
 }

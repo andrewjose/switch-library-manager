@@ -33,6 +33,8 @@ type Report struct {
 	Folders    []string  `json:"folders"`
 	Options    RunFlags  `json:"options"`
 
+	// Extract is the extract phase's report (inbox runs with Extract only).
+	Extract  *ExtractReport  `json:"extract,omitempty"`
 	Archives []ArchiveReport `json:"archives"`
 	Actions  []ActionReport  `json:"actions"`
 	Skipped  []SkippedFile   `json:"skipped"`
@@ -56,6 +58,11 @@ type RunFlags struct {
 	OutputFolder string `json:"output_folder"`
 	OutputName   string `json:"output_name_template"`
 	BuilderReady bool   `json:"builder_ready"`
+	// Inbox and LibraryFolder are set for an inbox run; Extract records
+	// whether the extract phase ran first.
+	Inbox         string `json:"inbox_folder,omitempty"`
+	LibraryFolder string `json:"library_folder,omitempty"`
+	Extract       bool   `json:"extract,omitempty"`
 }
 
 // ArchiveReport describes one archive found by the unpack stage.

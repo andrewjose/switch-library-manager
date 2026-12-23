@@ -128,3 +128,38 @@ Plans change nothing and are not logged. The console prints `Run log saved:
 ## Command-line helper (scripts/slm.ps1)
 
 `scripts\slm.ps1 plan|extract|apply <folder> [-Only "Game"] [-Keys path]` (or run it with no arguments, or use the "SLM Library CLI" desktop shortcut from make-shortcuts.ps1). `plan` and `apply` first list any .zip/.rar/.7z archives and ask whether to extract them before planning (extract = `--apply --only <text nothing matches>`: the unpack stage runs, archives go to `_to_delete`, every merge/trash/trim action is skipped as not selected). Output is saved under `src\build\bin\console-output`. Close the GUI first (database lock). Syntax check: `[void][System.Management.Automation.Language.Parser]::ParseFile("<path>\slm.ps1",[ref]$null,[ref]$e)`.
+
+## Archives that are already in the library
+
+An archive whose Switch files are already in the library (same name and size) is not unpacked. With cleanup on, the plan says "will be moved to the trash folder" and the apply moves it (all volumes of a set) to `_to_delete`, like an unpacked archive, so it cannot come back as new work after its NSPs are merged away. Nothing is remembered between runs: an archive that returns is judged against the library as it is then, so a lost XCI can be rebuilt from it.
+
+## Files that are not archives, and XCIs with cut padding
+
+- **Not archives:** a 0-byte "archive" and one whose listing fails with a wrong-signature error (for example macOS `._name.zip` stubs) are skipped in the plan with the reason, not planned for unpacking. Other listing errors (encrypted, multi-volume, damaged) still go to the unpack stage as before.
+- **XCIs with cut padding:** some dump tools cut a few bytes (512 to 1,536 seen) off the end, so the declared secure-partition size runs past the file. If every file inside the XCI still lies within the file, the XCI is accepted (it counts as already trimmed). If any inner file is cut, it is still reported as truncated and refused as a merge source.
+
+## Plan screen (cards, ignored items)
+
+The Library pipeline tab shows a plan as one card per game instead of one table row per action. This is a layout change only; the plan data (report JSON) is unchanged. The code is in `src/frontend/library_pipeline.js` (`gamesView`, `ignoredItems`, `splitWarnings`, `resultsView`), the template `pipelineResultsTemplate` in `src/frontend/index.html`, and the `.pipeline-card*` styles in `app.css`.
+
+- **Pills:** ready, needs attention, to clear, ignored.
+- **Card per game:** a merge plus the trash moves that wait for it (`after`), or a trim. Status stripe and badge (Ready / Trim / Needs attention / Done / Failed), a plain sentence from the file roles (base game, update, DLC, existing XCI; role comes from the title id: ...000 base, ...800 update, otherwise DLC), what will be created, what goes to the trash folder, and the file paths under "Technical details". Unticking a merge still unticks its trash moves (`toggleSelection`).
+- **Needs attention:** skipped files with code `plan` (for example "base game NSP missing") become a card for that game, listed first, with no tick box. Failed or blocked actions show their reason on the card.
+- **Cleanup:** trash actions that do not wait for a merge (files an XCI already covers) are listed separately; collapsed when there are 8 or more.
+- **Ignored by default** (behind "Show ignored items"): skipped files that are not planner decisions (unsupported types, `._` files that fail to read, other scan codes), archives with no Switch files inside (and empty or unreadable ones), and the Peanuts "supported games not in your library" count. Only Peanuts version mismatches are still mentioned.
+- **Warnings:** the "N archives will be unpacked first" notice is a plain note; other warnings stay in the warning box.
+- Tests: `frontend_tests/library_pipeline.test.mjs` (card, cleanup, noise tests) and `frontend_tests/ui/pipeline.spec.mjs` (Playwright; needs Node 24, not run in the sandbox).
+
+## Inbox mode (drop everything in one folder)
+
+Goal: put dumps, updates, DLC and archives in one inbox folder and end up with an updated XCI library. Settings `library_pipeline.inbox_folder` and `library_pipeline.library_folder` (see settings.md); console `--inbox [dir]`, `--library-folder <dir>`, `--extract`.
+
+1. **Extract phase** (`library.Extract`): each archive (.zip/.rar/.7z, first volume of a set) in the inbox has its Switch files extracted beside the archive; the archive is kept. Each archive is extracted into a hidden `.slm-extract-*` folder first and its files are moved into place only when the whole archive succeeded (otherwise everything is rolled back). Idempotent: an archive whose files already exist with the same name and size is skipped. A same-name file of a different size makes that archive fail; nothing is overwritten. Free space is checked per archive (file sizes + 64 MiB). Cancel works between archives.
+2. **Plan/apply** (`Options.Inbox`): scans [library folder, inbox]. Updates/DLC for a game that already has an XCI in the library extend that XCI (new `(2)` XCI in the library folder, old XCI and NSPs to the trash folder). Merged XCIs go to the library folder unless `--output-folder` is given. Extracted archives are "covered" and moved to the trash folder on apply (all volumes of a multi-volume RAR together).
+3. Plan mode moves and deletes nothing. The extract phase is the only step that writes in a plan run, and it only adds files. Console: `--inbox --extract` (extract, then plan), `--inbox --apply` (extract, merge, trash sources and archives).
+4. **Plan-time blocks:** a merge whose NSP source is truncated (PFS0 header ends past the file size) or that needs a key generation newer than `prod.keys` covers is shown as blocked with the reason, instead of failing at apply (`library/nspcheck.go`, `xcibuild/required.go`).
+5. App bindings: `ExtractInbox(ExtractInboxOptions)`; `LibraryPipelineRunOptions` has `inbox_run`, `inbox_folder`, `library_folder`, `extract`. Design details: `patches/core-notes.md`.
+
+## Inbox helper (scripts/inbox.ps1) and GUI
+
+`scripts\inbox.ps1 [-Keys path]` (or the "SLM Inbox to XCI" desktop shortcut from make-shortcuts.ps1) uses the Inbox folder and Library XCI folder saved in Settings > Library pipeline: plans the inbox, asks whether to extract archives (kept) and plan again, then asks before applying. Output goes to `src\build\bin\console-output`. Close the GUI first. In the GUI the same flow is the "Inbox" section of the Library pipeline tab: Extract archives, Plan inbox (dry run), Process inbox… (extract, plan, confirm, apply). Note: the confirm text may call archives that were extracted and are only being moved to the trash "unpacked first"; wording still to tidy.

@@ -20,6 +20,16 @@ type pipelineFrontendFixture struct {
 	Plan             LibraryPipelineResult            `json:"plan"`
 	Apply            LibraryPipelineResult            `json:"apply"`
 	EmptyPlan        LibraryPipelineResult            `json:"emptyPlan"`
+	InboxFolders     inboxFoldersFixture              `json:"inboxFolders"`
+	Extract          *library.ExtractReport           `json:"extract"`
+	ExtractDry       *library.ExtractReport           `json:"extractDry"`
+}
+
+// inboxFoldersFixture is the two inbox mode settings the browser tests merge
+// over the defaults.
+type inboxFoldersFixture struct {
+	InboxFolder   string `json:"inbox_folder"`
+	LibraryFolder string `json:"library_folder"`
 }
 
 func TestPipelineFrontendFixtureContracts(t *testing.T) {
@@ -81,12 +91,31 @@ func TestPipelineFrontendFixtureContracts(t *testing.T) {
 		Options: options, Archives: []library.ArchiveReport{}, Actions: []library.ActionReport{}, Skipped: []library.SkippedFile{},
 		Space: []library.SpaceCheck{}, Warnings: []string{}, Errors: []string{}, Peanuts: peanuts,
 		Summary: library.Summary{Files: 3, NSPs: 3, Games: 3}}
+	extractAt := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	extract := func(dry bool, summary library.ExtractSummary, archives ...library.ExtractArchiveReport) *library.ExtractReport {
+		return &library.ExtractReport{DryRun: dry, StartedAt: extractAt, FinishedAt: extractAt.Add(time.Minute),
+			Folders: []string{"/synthetic/inbox"}, Archives: archives,
+			Space:   []library.SpaceCheck{{Dir: "/synthetic/inbox", Needed: 1 << 20, Free: 100 << 30, Known: true, OK: true}},
+			Summary: summary, Warnings: []string{}, Errors: []string{}}
+	}
+	cobalt := func(status string, extracted []string) library.ExtractArchiveReport {
+		return library.ExtractArchiveReport{Path: "/synthetic/inbox/Cobalt Quest.zip", Status: status, Dest: "/synthetic/inbox",
+			Files: []string{"Cobalt Quest.nsp"}, Extracted: extracted, Bytes: 1 << 20}
+	}
 	fixture := pipelineFrontendFixture{
 		PipelineSettings: settings.DefaultLibraryPipelineSettings(),
 		Peanuts:          peanuts,
 		Plan:             LibraryPipelineResult{Report: report(library.ModePlan, library.StatusPlanned)},
 		Apply:            LibraryPipelineResult{Report: report(library.ModeApply, library.StatusDone)},
 		EmptyPlan:        LibraryPipelineResult{Report: empty},
+		InboxFolders:     inboxFoldersFixture{InboxFolder: "/synthetic/inbox", LibraryFolder: "/synthetic/xci"},
+		Extract: extract(false, library.ExtractSummary{Archives: 3, Done: 1, Skipped: 1, Failed: 1, Files: 1, Bytes: 1 << 20},
+			cobalt("done", []string{"/synthetic/inbox/Cobalt Quest.nsp"}),
+			library.ExtractArchiveReport{Path: "/synthetic/inbox/Old Pack.zip", Status: "skipped",
+				Reason: "already extracted or already in the library"},
+			library.ExtractArchiveReport{Path: "/synthetic/inbox/Broken <1>.rar", Status: "failed", Error: "archive is encrypted"}),
+		ExtractDry: extract(true, library.ExtractSummary{Archives: 1, Planned: 1, Files: 1, Bytes: 1 << 20},
+			cobalt("planned", nil)),
 	}
 	want, err := json.MarshalIndent(fixture, "", "  ")
 	if err != nil {

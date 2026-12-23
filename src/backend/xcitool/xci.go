@@ -95,7 +95,14 @@ func Inspect(r io.ReaderAt, size int64) (*Info, error) {
 	}
 	fsEndAbs := base + int64(rootAddr+fsEnd)
 	if fsEndAbs > size {
-		return nil, fmt.Errorf("XCI is truncated: partitions end at %d but the file is %d bytes", fsEndAbs, size)
+		// Some dump tools cut the last few padding bytes: the declared
+		// partition size then runs a little past the file although every file
+		// inside is complete. Accept that, but never a file that lost data.
+		realEnd, ok := filesEnd(r, info.RootOffset, info.RootHeaderSize, info.Partitions, size)
+		if !ok {
+			return nil, fmt.Errorf("XCI is truncated: partitions end at %d but the file is %d bytes", fsEndAbs, size)
+		}
+		fsEndAbs = realEnd
 	}
 
 	headerEnd := base + (int64(info.ValidDataEnd)+1)*PageSize
@@ -112,6 +119,40 @@ func Inspect(r io.ReaderAt, size int64) (*Info, error) {
 	}
 	info.TrimmedSize = trimmed
 	return info, nil
+}
+
+// filesEnd returns the end of the last file inside the root partitions and
+// whether all of those files lie within size. Partitions that are not HFS0
+// themselves cannot be checked, so they count as not fitting.
+func filesEnd(r io.ReaderAt, rootOffset, rootHeaderSize int64, parts []Hfs0Entry, size int64) (int64, bool) {
+	end := rootOffset + rootHeaderSize
+	for _, p := range parts {
+		if p.Offset > math.MaxInt64-uint64(rootOffset+rootHeaderSize) {
+			return 0, false
+		}
+		start := rootOffset + rootHeaderSize + int64(p.Offset)
+		if p.Size == 0 {
+			continue
+		}
+		if start >= size {
+			return 0, false
+		}
+		inner, err := ReadHfs0(r, start)
+		if err != nil {
+			return 0, false
+		}
+		dataEnd, err := inner.DataEnd()
+		if err != nil || dataEnd > uint64(math.MaxInt64-start) {
+			return 0, false
+		}
+		if e := start + int64(dataEnd); e > end {
+			end = e
+		}
+	}
+	if end > size {
+		return 0, false
+	}
+	return end, true
 }
 
 // PartitionOffset returns the absolute file offset of the named root

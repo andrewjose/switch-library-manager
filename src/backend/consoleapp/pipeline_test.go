@@ -44,6 +44,9 @@ func parsedFlags(t *testing.T, args ...string) *console.ConsoleFlags {
 	pick("peanuts-flags", &f.PeanutsFlags)
 	pick("peanuts-refresh", &f.PeanutsRefresh)
 	pick("report-json", &f.ReportJSON)
+	pick("inbox", &f.Inbox)
+	pick("library-folder", &f.LibraryFolder)
+	pick("extract", &f.Extract)
 	return f
 }
 
@@ -119,5 +122,89 @@ func TestRunPipelineNeedsFolder(t *testing.T) {
 	var out bytes.Buffer
 	if err := c.runPipelineTo(&out, s); err == nil || !strings.Contains(err.Error(), "no folder") {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestInboxRequest(t *testing.T) {
+	base := t.TempDir()
+	inbox, lib, other := filepath.Join(base, "Inbox"), filepath.Join(base, "XCI"), filepath.Join(base, "Lib2")
+	p := settings.DefaultLibraryPipelineSettings()
+	p.OutputFolder = filepath.Join(base, "out")
+	build := func(p settings.LibraryPipelineSettings, fallback string, args ...string) (pipelineRequest, error) {
+		f := parsedFlags(t, args...)
+		req, err := pipelineRequestFrom(p, f, []string{"lib"}, true)
+		if err != nil {
+			return req, err
+		}
+		return req, applyInbox(&req, p, f, fallback)
+	}
+
+	// Explicit folders; plan by default, no extract unless asked.
+	req, err := build(p, "", "--inbox", inbox, "--library-folder", lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := req.Options
+	if o.Inbox != inbox || o.LibraryFolder != lib || o.Folders != nil || o.OutputFolder != "" || o.Extract || o.Apply {
+		t.Fatalf("%+v", o)
+	}
+	// --apply extracts by default (unpack on); --extract=false turns it off.
+	if req, _ := build(p, "", "--inbox", inbox, "--library-folder", lib, "--apply"); !req.Options.Extract {
+		t.Error("--apply should extract")
+	}
+	if req, _ := build(p, "", "--inbox", inbox, "--library-folder", lib, "--apply", "--unpack=false"); req.Options.Extract {
+		t.Error("--unpack=false should not extract")
+	}
+	if req, _ := build(p, "", "--inbox", inbox, "--library-folder", lib, "--apply", "--extract=false"); req.Options.Extract {
+		t.Error("--extract=false ignored")
+	}
+	if req, _ := build(p, "", "--inbox", inbox, "--library-folder", lib, "--extract"); !req.Options.Extract || req.Options.Apply {
+		t.Error("--extract with a plan")
+	}
+	if req, _ := build(p, "", "--inbox", inbox, "--library-folder", lib, "--output-folder", other); req.Options.OutputFolder != other {
+		t.Error("--output-folder ignored")
+	}
+
+	// Saved settings: a bare --inbox (or --extract) is enough.
+	saved := p
+	saved.InboxFolder, saved.LibraryFolder = inbox, lib
+	for _, args := range [][]string{{"--inbox"}, {"--extract"}, {"--inbox", "--apply"}} {
+		req, err := build(saved, "", args...)
+		if err != nil || req.Options.Inbox != inbox || req.Options.LibraryFolder != lib {
+			t.Errorf("%v: %v %+v", args, err, req.Options)
+		}
+	}
+	// --library-folder beats the setting; -f is the last fallback.
+	if req, _ := build(saved, "", "--inbox", "--library-folder", other); req.Options.LibraryFolder != other {
+		t.Error("--library-folder does not override")
+	}
+	noLib := saved
+	noLib.LibraryFolder = ""
+	if req, _ := build(noLib, lib, "--inbox"); req.Options.LibraryFolder != lib {
+		t.Error("-f fallback")
+	}
+
+	for _, test := range []struct {
+		p    settings.LibraryPipelineSettings
+		args []string
+		want string
+	}{
+		{p, []string{"--inbox"}, "no inbox folder"},
+		{p, []string{"--extract"}, "--extract needs an inbox"},
+		{p, []string{"--plan", "--library-folder", lib}, "only used with --inbox"},
+		{p, []string{"--inbox", inbox}, "no library folder"},
+		{p, []string{"--inbox", inbox, "--library-folder", filepath.Join(inbox, "x")}, "separate"},
+	} {
+		if _, err := build(test.p, "", test.args...); err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%v: %v", test.args, err)
+		}
+	}
+	// Not an inbox run: nothing changes.
+	req, err = build(p, "", "--plan")
+	if err != nil || req.Options.Inbox != "" || req.Options.OutputFolder != p.OutputFolder {
+		t.Fatalf("%v %+v", err, req.Options)
+	}
+	if wantsInboxRun(p, nil) {
+		t.Error("nil flags")
 	}
 }

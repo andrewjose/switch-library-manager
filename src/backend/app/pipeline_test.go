@@ -28,11 +28,11 @@ func TestConfirmLibraryPipeline(t *testing.T) {
 		dialogErr error
 		want      bool
 	}{
-		{name: "apply confirms", selection: "Apply", want: true},
-		{name: "cancel cancels", selection: "Cancel"},
+		{name: "yes confirms", selection: "Yes", want: true},
+		{name: "no cancels", selection: "No"},
 		{name: "empty response cancels"},
-		{name: "yes does not confirm", selection: "Yes"},
-		{name: "dialog error cancels", selection: "Apply", dialogErr: dialogErr},
+		{name: "unexpected label does not confirm", selection: "Apply"},
+		{name: "dialog error cancels", selection: "Yes", dialogErr: dialogErr},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -43,8 +43,8 @@ func TestConfirmLibraryPipeline(t *testing.T) {
 				if !strings.Contains(options.Message, "2 merges") || !strings.Contains(options.Message, "nothing is deleted") {
 					t.Fatalf("dialog must show the plan summary and the move-only rule: %q", options.Message)
 				}
-				if !reflect.DeepEqual(options.Buttons, []string{"Apply", "Cancel"}) || options.DefaultButton != "Cancel" || options.CancelButton != "Cancel" {
-					t.Fatalf("dialog must default to Cancel: %#v", options)
+				if !reflect.DeepEqual(options.Buttons, []string{"Yes", "No"}) || options.DefaultButton != "No" || options.CancelButton != "No" {
+					t.Fatalf("dialog must default to No: %#v", options)
 				}
 				return test.selection, test.dialogErr
 			}, "2 merges")

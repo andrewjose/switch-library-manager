@@ -159,6 +159,12 @@ type LibraryPipelineSettings struct {
 	// the pipeline runs fully offline with the built-in list.
 	PeanutsRefresh bool   `json:"peanuts_refresh"`
 	PeanutsURL     string `json:"peanuts_url"`
+	// InboxFolder is where new dumps, updates, DLC and archives land for an
+	// inbox run; LibraryFolder is the XCI library it scans with the inbox and
+	// writes merged XCIs to. Both empty by default; when set they must be
+	// absolute paths and separate folders (neither inside the other).
+	InboxFolder   string `json:"inbox_folder"`
+	LibraryFolder string `json:"library_folder"`
 }
 
 const (
@@ -430,6 +436,8 @@ func verifySettings(settings *AppSettings) {
 	p := settings.LibraryPipeline
 	p.KeysPath = strings.TrimSpace(p.KeysPath)
 	p.OutputFolder = strings.TrimSpace(p.OutputFolder)
+	p.InboxFolder = strings.TrimSpace(p.InboxFolder)
+	p.LibraryFolder = strings.TrimSpace(p.LibraryFolder)
 	if strings.TrimSpace(p.TrashFolder) == "" {
 		p.TrashFolder = DEFAULT_PIPELINE_TRASH_FOLDER
 	}
@@ -594,7 +602,28 @@ func validateLibraryPipeline(p *LibraryPipelineSettings) error {
 	if !strings.Contains(p.OutputNameTemplate, "{BASE_NAME}") && !strings.Contains(p.OutputNameTemplate, "{TITLE_ID}") && !strings.Contains(p.OutputNameTemplate, "{TITLE_NAME}") {
 		return errors.New("library_pipeline.output_name_template must contain {BASE_NAME}, {TITLE_ID} or {TITLE_NAME}")
 	}
+	inbox, lib := strings.TrimSpace(p.InboxFolder), strings.TrimSpace(p.LibraryFolder)
+	if inbox != "" && !filepath.IsAbs(inbox) {
+		return errors.New("library_pipeline.inbox_folder must be an absolute path")
+	}
+	if lib != "" && !filepath.IsAbs(lib) {
+		return errors.New("library_pipeline.library_folder must be an absolute path")
+	}
+	if inbox != "" && lib != "" && (pathWithin(inbox, lib) || pathWithin(lib, inbox)) {
+		return errors.New("library_pipeline.inbox_folder and library_folder must be separate folders (neither inside the other)")
+	}
 	return nil
+}
+
+// pathWithin reports whether p is root or inside root (case-insensitive,
+// since the settings may be shared between Windows and other systems).
+func pathWithin(p, root string) bool {
+	p, root = strings.ToLower(filepath.Clean(p)), strings.ToLower(filepath.Clean(root))
+	if p == root {
+		return true
+	}
+	rel, err := filepath.Rel(root, p)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
 func validateDataSourceURL(name, value string) error {

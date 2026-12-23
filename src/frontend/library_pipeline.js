@@ -16,7 +16,9 @@ export const PIPELINE_DEFAULTS = Object.freeze({
     peanuts_check: true,
     peanuts_include_missing: true,
     peanuts_refresh: false,
-    peanuts_url: "https://raw.githubusercontent.com/igawa6/peanuts-native/main/peanuts/games.json"
+    peanuts_url: "https://raw.githubusercontent.com/igawa6/peanuts-native/main/peanuts/games.json",
+    inbox_folder: "",
+    library_folder: ""
 });
 
 export function pipelineSettings(settings) {
@@ -27,7 +29,27 @@ export function pipelineSettings(settings) {
 export function defaultRunOptions(settings) {
     const p = pipelineSettings(settings);
     return {unpack: p.unpack, merge: p.merge, cleanup: p.cleanup, trim: p.trim,
-        keys_path: p.keys_path, output_folder: p.output_folder};
+        keys_path: p.keys_path, output_folder: p.output_folder,
+        inbox_run: false, inbox_folder: p.inbox_folder, library_folder: p.library_folder, extract: false};
+}
+
+// Both folders of the inbox workflow are set. Takes the settings (with a
+// library_pipeline section) or the per-run options / library_pipeline section.
+export function inboxConfigured(source) {
+    const folders = source && source.library_pipeline ? pipelineSettings(source) : (source || {});
+    return Boolean(String(folders.inbox_folder || "").trim() && String(folders.library_folder || "").trim());
+}
+
+// The per-run options of an inbox run: the tab's stage choices plus the two
+// folders. `extract` is only true for a run that extracts first (the Process
+// flow extracts in its own step and plans with extract false).
+export function inboxRunOptions(base, folders, extract = false) {
+    return Object.assign({}, base, {
+        inbox_run: true,
+        inbox_folder: String(folders && folders.inbox_folder || "").trim(),
+        library_folder: String(folders && folders.library_folder || "").trim(),
+        extract: Boolean(extract)
+    });
 }
 
 const SOURCE_LABELS = {snapshot: "built-in snapshot", cache: "cached copy", remote: "downloaded"};
@@ -216,16 +238,213 @@ export function trashFolders(report) {
     return [...dirs];
 }
 
+// ---- Plan screen: one card per game ---------------------------------------
+
+const TITLE_ID_RE = /\[?\b([0-9A-Fa-f]{16})\b\]?/;
+
+function baseName(path) {
+    return String(path || "").split(/[\\/]/).pop();
+}
+
+// "Hogwarts Legacy [0100...][v0][Base].xci" -> "Hogwarts Legacy"
+export function gameNameFromFile(path) {
+    const name = baseName(path).replace(/\.(nsp|nsz|xci|xcz)$/i, "").replace(/\s*\(\d+\)\s*$/, "");
+    const cut = name.search(/\s*[\[(]/);
+    return (cut > 0 ? name.slice(0, cut) : name).trim() || name;
+}
+
+export function titleIdFromFile(path) {
+    const match = TITLE_ID_RE.exec(baseName(path));
+    return match ? match[1].toUpperCase() : "";
+}
+
+// Base, update, DLC or an existing XCI, from the file name and title id.
+export function sourceRole(path) {
+    const name = baseName(path);
+    if (/\.(xci|xcz)$/i.test(name)) return "xci";
+    const id = titleIdFromFile(name);
+    if (id.endsWith("800")) return "update";
+    if (id && !id.endsWith("000")) return "dlc";
+    return "base";
+}
+
+function roleSentence(action) {
+    const roles = (action.sources || []).map(sourceRole);
+    const count = role => roles.filter(item => item === role).length;
+    const parts = [];
+    if (count("base")) parts.push("base game");
+    if (count("update")) parts.push(plural(count("update"), "update", "updates"));
+    if (count("dlc")) parts.push(plural(count("dlc"), "DLC", "DLC"));
+    if (count("xci")) {
+        const extra = [];
+        if (count("update")) extra.push(plural(count("update"), "update", "updates"));
+        if (count("dlc")) extra.push(plural(count("dlc"), "DLC", "DLC"));
+        return "Add " + (extra.join(" + ") || "the new files") + " to your existing XCI. It is written as a new XCI and the old one goes to the trash folder.";
+    }
+    return "Build a new XCI from " + parts.join(" + ").replace(/^base game/, "the base game") + ".";
+}
+
+const CARD_STATUS = Object.freeze({
+    planned: {tone: "ready", label: "Ready"},
+    done: {tone: "ready", label: "Done"},
+    blocked: {tone: "bad", label: "Needs attention"},
+    failed: {tone: "bad", label: "Failed"},
+    skipped: {tone: "skip", label: "Skipped"}
+});
+
+function fileItem(path) {
+    return {name: baseName(path), path};
+}
+
+// Skipped files with these codes are not games and never need your attention.
+export function isIgnorableSkip(skipped) {
+    return skipped.code !== "plan";
+}
+
+export function isIgnorableArchive(archive) {
+    return archive.status === "skipped" && /no NSP\/XCI\/NSZ\/XCZ files inside|empty file|not a readable archive/i.test(archive.reason || "");
+}
+
+// "Blocked" games the planner could not build: base game missing, and so on.
+function skippedGameCards(report) {
+    const groups = new Map();
+    for (const skipped of report.skipped || []) {
+        if (skipped.code !== "plan") continue;
+        const match = /cannot build an XCI for ([0-9a-f]{16})/i.exec(skipped.reason || "");
+        const id = match ? match[1].toUpperCase() : titleIdFromFile(skipped.path);
+        const group = groups.get(id) || {id, files: [], reason: skipped.reason};
+        group.files.push(skipped);
+        groups.set(id, group);
+    }
+    return [...groups.values()].map(group => {
+        const roles = group.files.map(file => sourceRole(file.path));
+        const found = [];
+        if (roles.includes("update")) found.push(plural(roles.filter(role => role === "update").length, "update", "updates"));
+        if (roles.includes("dlc")) found.push(plural(roles.filter(role => role === "dlc").length, "DLC", "DLC"));
+        const missingBase = /base game NSP missing/i.test(group.reason || "");
+        return {
+            key: "skipped-" + group.id, id: 0, kind: "attention", tone: "bad", label: "Needs attention",
+            title: gameNameFromFile(group.files[0].path), titleId: group.id,
+            sentence: missingBase
+                ? "Can't build yet: " + found.join(" and ") + " found, but no base game."
+                : "Can't build this game yet.",
+            message: group.reason + (missingBase ? ". If the base game is still inside an archive, extract archives first, then plan again. Nothing for this game is touched until then." : ""),
+            created: [], trashed: [], details: group.files.map(file => file.path),
+            canSelect: false, selected: false, size: ""
+        };
+    });
+}
+
+// Cards for merges (with the trash moves that wait for them) and trims, plus a
+// separate list for the plain cleanup moves (files an XCI already covers).
+export function gamesView(report, trashFolder, selection) {
+    const actions = report && report.actions || [];
+    const apply = report && report.mode === "apply";
+    const byAfter = id => actions.filter(action => action.after === id);
+    const used = new Set();
+    const cards = [];
+    for (const action of actions) {
+        if (action.kind !== "merge" && action.kind !== "trim") continue;
+        used.add(action.id);
+        const state = CARD_STATUS[action.status] || {tone: "skip", label: action.status};
+        const waiting = byAfter(action.id);
+        waiting.forEach(item => used.add(item.id));
+        const trashed = waiting.filter(item => item.kind === "trash").flatMap(item => item.sources || []);
+        const source = (action.sources || [])[0] || action.output;
+        const trim = action.kind === "trim";
+        const changed = trim ? (action.sources || []) : (action.output ? [action.output] : []);
+        cards.push({
+            key: action.key, id: action.id, kind: action.kind, tone: state.tone, label: trim && state.label === "Ready" ? "Trim" : state.label,
+            title: gameNameFromFile(source), titleId: titleIdFromFile(source),
+            sentence: trim ? "Trim unused padding from the XCI and save " + formatBytes(action.bytes) + "." : roleSentence(action),
+            message: [action.blocked_reason, action.error].filter(Boolean).join("; "),
+            created: changed.map(path => Object.assign(fileItem(path), {size: trim ? "saves " + formatBytes(action.bytes) : (action.bytes ? "about " + formatBytes(action.bytes) : "")})),
+            trashed: trashed.map(fileItem),
+            details: [].concat((action.sources || []).map(path => "from " + path), action.output ? ["to   " + action.output] : []),
+            canSelect: !apply && action.status === "planned",
+            selected: !selection || selection.has(action.key),
+            size: action.bytes ? formatBytes(action.bytes) : "",
+            trashFolder: trashFolder || "_to_delete"
+        });
+    }
+    const cleanup = actions.filter(action => action.kind === "trash" && !used.has(action.id)).flatMap(action =>
+        (action.sources || []).map(path => ({
+            key: action.key, name: baseName(path), path, reason: action.reason, status: action.status,
+            canSelect: !apply && action.status === "planned", selected: !selection || selection.has(action.key)
+        })));
+    // Cards that need attention come first, then ready ones in plan order.
+    const order = {bad: 0, skip: 2};
+    const attention = skippedGameCards(report || {});
+    cards.sort((a, b) => (order[a.tone] ?? 1) - (order[b.tone] ?? 1));
+    return {cards: attention.concat(cards), cleanup};
+}
+
+// What the plan screen leaves out by default (not games, nothing to decide).
+export function ignoredItems(report) {
+    const skipped = (report && report.skipped || []).filter(isIgnorableSkip);
+    const archives = (report && report.archives || []).filter(isIgnorableArchive);
+    return {skipped, archives, count: skipped.length + archives.length};
+}
+
+// Warnings the user can act on; the "unpacked first" notice is a plain note.
+export function splitWarnings(report) {
+    const warnings = report && report.warnings || [];
+    const notes = warnings.filter(text => /will be unpacked first/i.test(text));
+    return {notes, problems: warnings.filter(text => !notes.includes(text))};
+}
+
+const EXTRACT_STATUS_LABELS = {planned: "would extract", done: "extracted", skipped: "skipped", failed: "failed", blocked: "blocked"};
+
+// The extract phase's report as text for the results area. Null without a report.
+export function extractSummary(report) {
+    if (!report) return null;
+    const summary = report.summary || {};
+    const dry = Boolean(report.dry_run);
+    const counts = {
+        archives: summary.archives || 0, planned: summary.planned || 0, done: summary.done || 0,
+        skipped: summary.skipped || 0, failed: summary.failed || 0, blocked: summary.blocked || 0,
+        files: summary.files || 0, bytes: summary.bytes || 0
+    };
+    const parts = [plural(counts.archives, "archive", "archives"),
+        dry ? counts.planned + " to extract" : counts.done + " extracted",
+        counts.skipped + " skipped", counts.failed + " failed", counts.blocked + " blocked"];
+    const headline = (dry ? "Extract archives (dry run, nothing written): " : "Extract archives (archives kept, only files added): ") +
+        parts.join(", ") + " - " + plural(counts.files, "file", "files") + ", " + formatBytes(counts.bytes);
+    const rows = (report.archives || []).map(archive => {
+        const written = (archive.extracted || []).length;
+        let note = archive.error || archive.reason || "";
+        if (!note && archive.status === "done") note = plural(written, "file", "files") + " added" + (archive.dest ? " to " + archive.dest : "");
+        if (!note && archive.status === "planned") note = plural((archive.files || []).length, "file", "files") + " would be added" + (archive.dest ? " to " + archive.dest : "");
+        if ((archive.kept || []).length) note += (note ? "; " : "") + plural(archive.kept.length, "file", "files") + " already there";
+        return {name: baseName(archive.path), path: archive.path, status: archive.status,
+            statusLabel: EXTRACT_STATUS_LABELS[archive.status] || archive.status, note};
+    });
+    const space = (report.space || []).filter(check => check.known && !check.ok);
+    return {
+        headline, rows, counts, dryRun: dry,
+        errors: report.errors || [], warnings: report.warnings || [],
+        lowSpaceText: space.map(check => check.dir).join(", "),
+        needsAttention: counts.failed + counts.blocked + (report.errors || []).length > 0
+    };
+}
+
+// The extract phase stopped early because the person cancelled the run.
+export function extractCancelled(report) {
+    return (report && report.archives || []).some(archive => archive.status === "skipped" && /cancel/i.test(archive.reason || ""));
+}
+
 export const STATUS_CLASSES = Object.freeze({
     planned: "text-bg-primary", done: "text-bg-success", blocked: "text-bg-secondary",
     failed: "text-bg-danger", skipped: "text-bg-warning"
 });
 
 // Template data for the results view.
-export function resultsView(report, trashFolder, selection) {
+// extractReport is the report of a separate ExtractInbox call, shown when the
+// run report carries none of its own.
+export function resultsView(report, trashFolder, selection, extractReport) {
     if (!report) return null;
     const summary = report.summary || {};
-    return {
+    const view = {
         mode: report.mode,
         apply: report.mode === "apply",
         summary,
@@ -245,17 +464,30 @@ export function resultsView(report, trashFolder, selection) {
             note: [action.blocked_reason, action.error].filter(Boolean).join("; "),
             size: action.bytes ? formatBytes(action.bytes) : ""
         })),
-        archives: report.archives || [],
+        archives: (report.archives || []).filter(archive => archive.status !== "skipped"),
         skipped: report.skipped || [],
         space: (report.space || []).map(check => Object.assign({}, check, {
             neededText: formatBytes(check.needed), freeText: check.known ? formatBytes(check.free) : "unknown"
         })),
         warnings: report.warnings || [],
         errors: report.errors || [],
+        games: gamesView(report, trashFolder, selection),
+        ignored: ignoredItems(report),
+        warningSplit: splitWarnings(report),
+        problemCount: 0,
+        extract: extractSummary(report.extract || extractReport || null),
         trashFolders: trashFolders(report),
         peanuts: report.peanuts ? {
             mismatches: report.peanuts.version_mismatches || 0,
             missing: report.peanuts.not_in_library || 0
         } : null
     };
+    // Things that need a decision: games that cannot be built, failed actions,
+    // errors, warnings you can act on, not enough free space, Peanuts mismatches.
+    const lowSpace = view.space.filter(check => check.known && !check.ok).length;
+    view.problemCount = view.games.cards.filter(card => card.tone === "bad").length + view.errors.length +
+        view.warningSplit.problems.length + lowSpace + (view.peanuts ? view.peanuts.mismatches : 0);
+    view.readyCount = view.games.cards.filter(card => card.tone === "ready").length;
+    view.cleanupCount = view.games.cleanup.length;
+    return view;
 }

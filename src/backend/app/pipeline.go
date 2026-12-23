@@ -28,6 +28,29 @@ type LibraryPipelineRunOptions struct {
 	// of the actions the person ticked in the plan). Omitted (null) runs every
 	// action; an empty list runs none.
 	SelectedActions []string `json:"selected_actions"`
+	// InboxRun makes this an inbox run: scan [library folder, inbox], write
+	// merged XCIs to the library folder (unless OutputFolder is set) and move
+	// covered sources and settled archives to the trash folder.
+	InboxRun bool `json:"inbox_run"`
+	// InboxFolder and LibraryFolder override library_pipeline.inbox_folder
+	// and library_pipeline.library_folder for this run (empty = settings;
+	// the library folder falls back to paths.library_folder).
+	InboxFolder   string `json:"inbox_folder"`
+	LibraryFolder string `json:"library_folder"`
+	// Extract runs the extract phase on the inbox first (archives are
+	// extracted beside themselves and kept), so the plan sees their files.
+	// Only for inbox runs.
+	Extract bool `json:"extract"`
+}
+
+// ExtractInboxOptions are the choices for ExtractInbox.
+type ExtractInboxOptions struct {
+	// InboxFolder and LibraryFolder override the settings (see
+	// LibraryPipelineRunOptions).
+	InboxFolder   string `json:"inbox_folder"`
+	LibraryFolder string `json:"library_folder"`
+	// DryRun lists what would be extracted without writing anything.
+	DryRun bool `json:"dry_run"`
 }
 
 // LibraryPipelineResult is the answer to a plan or apply run: the pipeline
@@ -122,10 +145,13 @@ func (a *App) runLibraryPipeline(options LibraryPipelineRunOptions, apply bool) 
 	}
 	p := settingsObj.Pipeline()
 	folders := library.Folders(settingsObj.Paths.LibraryFolder, settingsObj.Paths.ScanFolders)
-	if len(folders) == 0 {
+	if len(folders) == 0 && !options.InboxRun {
 		return LibraryPipelineResult{}, errors.New("set the library folder first")
 	}
 	opts := pipelineOptions(p, options, folders, settingsObj.Scan.Recursive, apply)
+	if err := applyInboxOptions(&opts, p, options, settingsObj.Paths.LibraryFolder); err != nil {
+		return LibraryPipelineResult{}, err
+	}
 
 	scanner := &library.DBScanner{
 		Manager: a.localDbManager, Recursive: settingsObj.Scan.Recursive, Progress: progressReporter{app: a},
@@ -193,6 +219,76 @@ func pipelineOptions(p settings.LibraryPipelineSettings, o LibraryPipelineRunOpt
 	}
 }
 
+// resolveInboxFolders picks the inbox and library folder of an inbox run:
+// the given values, else the library_pipeline settings, else (library only)
+// paths.library_folder; both are checked with library.ValidateInboxFolders.
+func resolveInboxFolders(p settings.LibraryPipelineSettings, inbox, lib, pathsLibrary string) (string, string, error) {
+	inbox, lib = strings.TrimSpace(inbox), strings.TrimSpace(lib)
+	if inbox == "" {
+		inbox = strings.TrimSpace(p.InboxFolder)
+	}
+	if lib == "" {
+		lib = strings.TrimSpace(p.LibraryFolder)
+	}
+	if lib == "" {
+		lib = strings.TrimSpace(pathsLibrary)
+	}
+	if inbox == "" {
+		return "", "", errors.New("set the inbox folder first (Settings > Library pipeline)")
+	}
+	if err := library.ValidateInboxFolders(lib, inbox); err != nil {
+		return "", "", err
+	}
+	return filepath.Clean(inbox), filepath.Clean(lib), nil
+}
+
+// applyInboxOptions turns opts into an inbox run when the tab asks for one.
+// Merged XCIs go to the library folder unless the run sets an output folder.
+func applyInboxOptions(opts *library.Options, p settings.LibraryPipelineSettings, o LibraryPipelineRunOptions, pathsLibrary string) error {
+	if !o.InboxRun {
+		if o.Extract {
+			return errors.New("the extract phase needs an inbox run")
+		}
+		return nil
+	}
+	inbox, lib, err := resolveInboxFolders(p, o.InboxFolder, o.LibraryFolder, pathsLibrary)
+	if err != nil {
+		return err
+	}
+	opts.Inbox, opts.LibraryFolder, opts.Folders, opts.Extract = inbox, lib, nil, o.Extract
+	return nil
+}
+
+// ExtractInbox runs only the extract phase of an inbox run: every archive in
+// the inbox whose Switch files are not already present (same name and size,
+// in the library or the inbox) is extracted beside itself through a staging
+// folder. Archives and existing files are never moved, deleted or
+// overwritten; running it again extracts nothing twice. DryRun writes
+// nothing. It shares the single run slot with Plan/Apply, so
+// CancelLibraryPipeline stops it before the next archive.
+func (a *App) ExtractInbox(options ExtractInboxOptions) (*library.ExtractReport, error) {
+	ctx, done, err := a.beginPipeline()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	settingsObj, err := settings.ReadSettings(a.baseFolder)
+	if err != nil {
+		return nil, err
+	}
+	p := settingsObj.Pipeline()
+	inbox, lib, err := resolveInboxFolders(p, options.InboxFolder, options.LibraryFolder, settingsObj.Paths.LibraryFolder)
+	if err != nil {
+		return nil, err
+	}
+	deps := library.Deps{Unpack: library.UnpackArchive, ListArchive: library.ListArchive,
+		Progress: func(stage string, done, total int, message string) {
+			a.updateProgress(done, total, pipelineStageLabel(stage)+": "+message)
+		}}
+	return library.Extract(ctx, library.ExtractOptions{Inbox: []string{inbox}, Known: []string{lib, inbox},
+		Recursive: settingsObj.Scan.Recursive, TrashFolder: p.TrashFolder, DryRun: options.DryRun}, deps)
+}
+
 // appKeySource returns the keys the application loaded, or nil (never a typed
 // nil) when there are none.
 func appKeySource() xcibuild.HexKeySource {
@@ -222,6 +318,8 @@ func pipelineScanKeys(keysPath string) xcibuild.HexKeySource {
 
 func pipelineStageLabel(stage string) string {
 	switch stage {
+	case "extract":
+		return "Extracting archives"
 	case "unpack":
 		return "Unpacking archives"
 	case "scan":

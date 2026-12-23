@@ -62,6 +62,7 @@ function installBridge({data, responses, platform}) {
         GetPeanutsFlags: () => data.peanuts ?? null,
         PlanLibraryPipeline: () => data.pipelinePlan ?? {report: null},
         ApplyLibraryPipeline: () => data.pipelineApply ?? {report: null},
+        ExtractInbox: () => data.extractReport ?? {dry_run: false, folders: [], archives: [], space: [], summary: {archives: 0, planned: 0, done: 0, skipped: 0, failed: 0, blocked: 0, files: 0, bytes: 0}, warnings: [], errors: []},
         CancelLibraryPipeline: () => true,
         ConfirmLibraryPipeline: () => true,
         SelectFolder: () => '',

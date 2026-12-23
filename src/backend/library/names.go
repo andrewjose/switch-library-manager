@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -75,6 +77,28 @@ func outputFileName(tpl, basePath, titleID, titleName string, version uint32) st
 		name = strings.ToUpper(titleID)
 	}
 	return name + ".xci"
+}
+
+var (
+	versionTag = regexp.MustCompile(`\[([vV])([0-9]{1,10})]`)
+	copyNumber = regexp.MustCompile(` \(\d+\)\.xci$`)
+)
+
+// bumpVersionTag raises an older "[vN]" tag in the name of an XCI that gets a
+// newer update, so the new file is not named after the old version (and then
+// numbered " (2)" because it clashes with the file it replaces).
+func bumpVersionTag(name string, version uint32) string {
+	all := versionTag.FindAllStringSubmatchIndex(name, -1)
+	if len(all) != 1 {
+		return name // none, or one per content: leave the name as it is
+	}
+	m := all[0]
+	old, err := strconv.ParseUint(name[m[4]:m[5]], 10, 32)
+	if err != nil || uint32(old) >= version {
+		return name
+	}
+	name = name[:m[4]] + strconv.FormatUint(uint64(version), 10) + name[m[5]:]
+	return copyNumber.ReplaceAllString(name, ".xci")
 }
 
 // SafeFileName replaces characters that are invalid in Windows file names

@@ -47,5 +47,12 @@ $cli.Arguments = '-NoExit -ExecutionPolicy Bypass -File "' + (Join-Path $PSScrip
 $cli.WorkingDirectory = $repo
 $cli.Save()
 
+# Inbox to XCI library: plan, extract, apply using the folders saved in Settings > Library pipeline.
+$inbox = $shell.CreateShortcut((Join-Path $desktop 'SLM Inbox to XCI.lnk'))
+$inbox.TargetPath = 'powershell.exe'
+$inbox.Arguments = '-NoExit -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'inbox.ps1') + '"'
+$inbox.WorkingDirectory = $repo
+$inbox.Save()
+
 Write-Host "Created shortcuts on $desktop"
 Write-Host "Exe: $exe"

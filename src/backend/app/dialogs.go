@@ -91,15 +91,17 @@ func confirmLibraryPipeline(ctx context.Context, showDialog func(context.Context
 	}
 	message += "\n\nRemovals only move files to the trash folder (_to_delete unless changed in Settings); nothing is deleted."
 	selection, err := showDialog(ctx, wailsruntime.MessageDialogOptions{
-		Type:          wailsruntime.QuestionDialog,
-		Title:         "Apply library pipeline",
-		Message:       message,
-		Buttons:       []string{"Apply", "Cancel"},
-		DefaultButton: "Cancel",
-		CancelButton:  "Cancel",
+		Type:    wailsruntime.QuestionDialog,
+		Title:   "Apply library pipeline",
+		Message: message,
+		// Windows ignores custom labels: a question dialog is always Yes/No
+		// and returns "Yes" or "No", so ask for those on every platform.
+		Buttons:       []string{"Yes", "No"},
+		DefaultButton: "No",
+		CancelButton:  "No",
 	})
 	if err != nil {
 		return false, err
 	}
-	return selection == "Apply", nil
+	return selection == "Yes", nil
 }

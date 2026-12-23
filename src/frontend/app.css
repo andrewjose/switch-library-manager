@@ -1037,6 +1037,18 @@ body {
     overflow-wrap: anywhere;
 }
 
+.pipeline-inbox {
+    margin-bottom: 1.25rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+}
+
+.pipeline-extract-list {
+    margin: 0.5rem 0 0;
+    padding-left: 1.25rem;
+    overflow-wrap: anywhere;
+}
+
 .pipeline-stages {
     display: flex;
     flex-wrap: wrap;
@@ -1175,3 +1187,29 @@ body {
     gap: 0.5rem 1rem;
     margin: 0.5rem 0;
 }
+
+/* Library pipeline: plan cards */
+.pipeline-pills { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0 1rem; }
+.pipeline-pill { background: var(--bs-secondary-bg); border-radius: 999px; padding: 0.15rem 0.7rem; font-weight: 600; font-size: 0.875rem; }
+.pipeline-pill-ready { color: var(--bs-success-text-emphasis); }
+.pipeline-pill-bad { color: var(--bs-danger-text-emphasis); }
+.pipeline-pill-muted { color: var(--bs-secondary-color); font-weight: 400; }
+.pipeline-cards { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1rem; }
+.pipeline-card { border: 1px solid var(--bs-border-color); border-left: 6px solid var(--bs-success); border-radius: 0.5rem; padding: 0.75rem 1rem; background: var(--bs-body-bg); }
+.pipeline-card-bad { border-left-color: var(--bs-danger); }
+.pipeline-card-skip { border-left-color: var(--bs-secondary); }
+.pipeline-card-head { display: flex; align-items: flex-start; gap: 0.6rem; }
+.pipeline-card-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.pipeline-card-id { color: var(--bs-secondary-color); font-size: 0.75rem; }
+.pipeline-card-badge { flex: 0 0 auto; font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.6rem; border-radius: 999px; color: #fff; background: var(--bs-success); white-space: nowrap; }
+.pipeline-card-bad .pipeline-card-badge { background: var(--bs-danger); }
+.pipeline-card-skip .pipeline-card-badge { background: var(--bs-secondary); }
+.pipeline-card-sentence { margin: 0.4rem 0; }
+.pipeline-card-message { margin: 0.4rem 0; padding: 0.4rem 0.6rem; border-radius: 0.375rem; background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); overflow-wrap: anywhere; }
+.pipeline-card-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.75rem; }
+.pipeline-card-cols > div { background: var(--bs-tertiary-bg); border-radius: 0.375rem; padding: 0.4rem 0.6rem; }
+.pipeline-card-cols h6 { margin: 0 0 0.25rem; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--bs-secondary-color); }
+.pipeline-card-cols ul { margin: 0; padding-left: 1.1rem; overflow-wrap: anywhere; }
+.pipeline-card details pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.75rem; margin: 0.4rem 0 0; }
+.pipeline-cleanup-list { margin: 0.5rem 0 0; padding-left: 1rem; list-style: none; overflow-wrap: anywhere; }
+.pipeline-ignored summary, .pipeline-cleanup summary { cursor: pointer; }

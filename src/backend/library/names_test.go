@@ -91,3 +91,18 @@ func TestTrashDirFor(t *testing.T) {
 		t.Error("pathKey")
 	}
 }
+
+func TestBumpVersionTag(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"G [0100000000010000] [v262144] (1G+1U+10D).xci", "G [0100000000010000] [v655360] (1G+1U+10D).xci"},
+		{"G [v0] (2).xci", "G [v655360].xci"},
+		{"G [v655360].xci", "G [v655360].xci"},
+		{"G [v720896].xci", "G [v720896].xci"},
+		{"G.xci", "G.xci"},
+		{"G [v0][v65536].xci", "G [v0][v65536].xci"},
+	} {
+		if got := bumpVersionTag(c.in, 655360); got != c.want {
+			t.Errorf("bumpVersionTag(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

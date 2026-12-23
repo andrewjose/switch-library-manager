@@ -373,6 +373,26 @@
               <div class="form-text" id="settings-pipeline-name-help">Use {BASE_NAME}, {TITLE_ID} or {TITLE_NAME}.</div>
             </div>
           </div>
+          <h5 class="mt-3">Inbox</h5>
+          <p class="form-text">Drop new dumps, updates, DLC and archives in the inbox folder. Finished XCIs go to the library XCI folder. Sources are moved to the trash folder, never deleted. The two folders must be absolute paths and separate (neither inside the other).</p>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="settings-pipeline-inbox">Inbox folder</label>
+              <div class="input-group">
+                <input class="form-control" type="text" name="pipeline_inbox_folder" id="settings-pipeline-inbox" value="{{attr:library_pipeline.inbox_folder}}" aria-describedby="settings-pipeline-inbox-help">
+                <button class="btn btn-outline-secondary settings-folder-select" type="button" data-settings-folder-target="pipeline_inbox_folder">Browse</button>
+              </div>
+              <div class="form-text" id="settings-pipeline-inbox-help">Where new dumps, updates, DLC and archives land. Empty turns the inbox workflow off.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="settings-pipeline-library">Library XCI folder</label>
+              <div class="input-group">
+                <input class="form-control" type="text" name="pipeline_library_folder" id="settings-pipeline-library" value="{{attr:library_pipeline.library_folder}}" aria-describedby="settings-pipeline-library-help">
+                <button class="btn btn-outline-secondary settings-folder-select" type="button" data-settings-folder-target="pipeline_library_folder">Browse</button>
+              </div>
+              <div class="form-text" id="settings-pipeline-library-help">Where finished XCIs are kept. Updates and DLC for a game already here are added to its XCI.</div>
+            </div>
+          </div>
           <h5 class="mt-3">Peanuts Native</h5>
           <div class="form-check">
             <input class="form-check-input" type="checkbox" name="pipeline_peanuts_check" id="settings-pipeline-peanuts-check" {{if library_pipeline.peanuts_check}}checked{{/if}}>
@@ -683,6 +703,39 @@
         <section class="organization-section" aria-labelledby="pipeline-heading">
           <h4 id="pipeline-heading">Library pipeline</h4>
           <p class="text-secondary">Unpack archives, merge each game's base, update and DLC NSPs into one XCI, trim XCIs and clean up. Plan first: a plan is a dry run and changes nothing. Apply asks for confirmation, and removed files are only moved to <code>{{>trash_folder}}</code>, never deleted.</p>
+          <section class="pipeline-inbox" id="pipeline-inbox" aria-labelledby="pipeline-inbox-heading">
+            <h5 id="pipeline-inbox-heading">Inbox</h5>
+            {{if inbox.configured}}
+            <p class="text-secondary">Drop new dumps, updates, DLC and archives in the inbox. Finished XCIs go to the library folder. Sources are moved to <code>{{>trash_folder}}</code>, never deleted.</p>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label" for="pipeline-inbox-folder">Inbox folder</label>
+                <div class="input-group">
+                  <input class="form-control" type="text" name="inbox_folder" id="pipeline-inbox-folder" value="{{attr:inbox.inbox_folder}}">
+                  <button class="btn btn-outline-secondary pipeline-inbox-select" type="button" data-target="pipeline-inbox-folder">Browse</button>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label" for="pipeline-inbox-library">Library XCI folder</label>
+                <div class="input-group">
+                  <input class="form-control" type="text" name="library_folder" id="pipeline-inbox-library" value="{{attr:inbox.library_folder}}">
+                  <button class="btn btn-outline-secondary pipeline-inbox-select" type="button" data-target="pipeline-inbox-library">Browse</button>
+                </div>
+              </div>
+            </div>
+            <div class="organization-actions">
+              <button type="button" class="btn btn-outline-primary pipeline-inbox-extract">Extract archives</button>
+              <button type="button" class="btn btn-primary pipeline-inbox-plan">Plan inbox (dry run)</button>
+              <button type="button" class="btn btn-warning pipeline-inbox-process">Process inbox…</button>
+            </div>
+            <p class="form-text mt-2">Extract archives adds the files inside archives to the inbox and keeps the archives. Process inbox extracts, plans, asks you to confirm, then merges into the library.</p>
+            {{else}}
+            <div class="alert alert-warning pipeline-inbox-alert" role="alert">
+              The inbox workflow is not set up. Set the Inbox folder and the Library XCI folder in Settings &gt; Library pipeline.
+              <a href="#settings" class="btn btn-outline-primary btn-sm ms-2 pipeline-open-settings">Open Settings</a>
+            </div>
+            {{/if}}
+          </section>
           <p class="mb-1"><strong>Folders:</strong></p>
           <ul class="pipeline-folders">{{for folders}}<li><code>{{>#data}}</code></li>{{/for}}</ul>
           <form id="pipeline-form" class="pipeline-form" novalidate>
@@ -731,6 +784,26 @@
       {{if error}}
       <div class="alert alert-danger" role="alert">{{>error}}</div>
       {{/if}}
+      {{if extract}}
+      {{for extract}}
+      <section class="organization-section pipeline-extract" aria-labelledby="pipeline-extract-heading">
+        <h4 id="pipeline-extract-heading">Extract archives</h4>
+        <details {{if needsAttention}}open{{/if}}>
+          <summary class="pipeline-extract-headline">{{>headline}}</summary>
+          {{if errors.length}}<div class="alert alert-danger" role="alert"><ul class="mb-0">{{for errors}}<li>{{>#data}}</li>{{/for}}</ul></div>{{/if}}
+          {{if warnings.length}}<div class="alert alert-warning" role="status"><ul class="mb-0">{{for warnings}}<li>{{>#data}}</li>{{/for}}</ul></div>{{/if}}
+          {{if lowSpaceText}}<div class="alert alert-warning" role="status">Not enough free space in: {{>lowSpaceText}}</div>{{/if}}
+          <ul class="pipeline-extract-list">
+            {{for rows}}
+            <li class="pipeline-extract-row pipeline-extract-{{:status}}"><strong>{{>name}}</strong> <span class="badge text-bg-secondary">{{>statusLabel}}</span>{{if note}} <span class="text-secondary">{{>note}}</span>{{/if}}</li>
+            {{else}}
+            <li class="text-secondary">No archives found in the inbox.</li>
+            {{/for}}
+          </ul>
+        </details>
+      </section>
+      {{/for}}
+      {{/if}}
       {{if view}}
       <section class="organization-section pipeline-results" aria-labelledby="pipeline-results-heading">
         <h4 id="pipeline-results-heading">{{if view.apply}}Apply result{{else}}Plan{{/if}}</h4>
@@ -738,8 +811,8 @@
         {{if view.errors.length}}
         <div class="alert alert-danger" role="alert"><ul class="mb-0">{{for view.errors}}<li>{{>#data}}</li>{{/for}}</ul></div>
         {{/if}}
-        {{if view.warnings.length}}
-        <div class="alert alert-warning pipeline-warnings" role="status"><ul class="mb-0">{{for view.warnings}}<li>{{>#data}}</li>{{/for}}</ul></div>
+        {{if view.warningSplit.problems.length}}
+        <div class="alert alert-warning pipeline-warnings" role="status"><ul class="mb-0">{{for view.warningSplit.problems}}<li>{{>#data}}</li>{{/for}}</ul></div>
         {{/if}}
         {{if view.trashFolders.length}}
         <div class="pipeline-trash">
@@ -748,12 +821,22 @@
           {{/for}}
         </div>
         {{/if}}
-        {{if view.peanuts}}
-        <p class="text-secondary">Peanuts Native: {{:view.peanuts.mismatches}} version mismatch(es), {{:view.peanuts.missing}} supported game(s) not in the library. See the Library tab.</p>
+        {{if view.peanuts && view.peanuts.mismatches}}
+        <p class="text-secondary">Peanuts Native: {{:view.peanuts.mismatches}} version mismatch(es). See the Library tab.</p>
         {{/if}}
 
-        <h5>Actions</h5>
-        {{if view.actions.length}}
+        <div class="pipeline-pills" role="status">
+          <span class="pipeline-pill pipeline-pill-ready">{{:view.readyCount}} ready</span>
+          {{if view.problemCount}}<span class="pipeline-pill pipeline-pill-bad">{{:view.problemCount}} need{{if view.problemCount == 1}}s{{/if}} attention</span>{{/if}}
+          <span class="pipeline-pill">{{:view.cleanupCount}} to clear</span>
+          {{if view.ignored.count}}<span class="pipeline-pill pipeline-pill-muted">{{:view.ignored.count}} ignored</span>{{/if}}
+        </div>
+        {{if view.warningSplit.notes.length}}
+        <p class="text-secondary">{{for view.warningSplit.notes}}{{>#data}} {{/for}}</p>
+        {{/if}}
+
+        <h5>Games</h5>
+        {{if view.games.cards.length}}
         {{if view.selectable && view.plannedCount}}
         <div class="pipeline-selection">
           <span role="status">{{:view.selectedCount}} of {{:view.plannedCount}} actions ticked. Apply runs only the ticked ones.</span>
@@ -761,26 +844,47 @@
           <button type="button" class="btn btn-outline-secondary btn-sm pipeline-select-none">Untick all</button>
         </div>
         {{/if}}
-        <div class="table-responsive">
-          <table class="table table-sm align-middle pipeline-actions">
-            <thead><tr>{{if view.selectable}}<th scope="col"><span class="visually-hidden">Run</span></th>{{/if}}<th scope="col">#</th><th scope="col">Action</th><th scope="col">Sources</th><th scope="col">Output</th><th scope="col">Status</th><th scope="col">Reason</th></tr></thead>
-            <tbody>
-              {{for view.actions}}
-              <tr data-action-id="{{:id}}">
-                {{if ~root.view.selectable}}<td>{{if canSelect}}<input type="checkbox" class="form-check-input pipeline-action-select" data-key="{{attr:key}}" aria-label="Run action {{:id}}" {{if selected}}checked{{/if}}>{{/if}}</td>{{/if}}
-                <td>{{:id}}{{if after}}<div class="text-secondary small">after {{:after}}</div>{{/if}}</td>
-                <td>{{>kind}}{{if size}}<div class="text-secondary small">{{>size}}</div>{{/if}}</td>
-                <td>{{for sources}}<div><code>{{>#data}}</code></div>{{/for}}</td>
-                <td>{{if output}}<code>{{>output}}</code>{{else trash_dir}}<code>{{>trash_dir}}</code>{{/if}}</td>
-                <td><span class="badge {{:statusClass}}">{{>status}}</span></td>
-                <td>{{>reason}}{{if note}}<div class="pipeline-note">{{>note}}</div>{{/if}}</td>
-              </tr>
-              {{/for}}
-            </tbody>
-          </table>
+        <div class="pipeline-cards">
+          {{for view.games.cards}}
+          <article class="pipeline-card pipeline-card-{{:tone}}" data-action-id="{{:id}}">
+            <div class="pipeline-card-head">
+              {{if canSelect}}<input type="checkbox" class="form-check-input pipeline-action-select" data-key="{{attr:key}}" aria-label="Run: {{attr:title}}" {{if selected}}checked{{/if}}>{{/if}}
+              <div class="pipeline-card-title"><strong>{{>title}}</strong>{{if titleId}} <code class="pipeline-card-id">{{>titleId}}</code>{{/if}}</div>
+              <span class="pipeline-card-badge">{{>label}}</span>
+            </div>
+            <p class="pipeline-card-sentence">{{>sentence}}</p>
+            {{if message}}<p class="pipeline-card-message">{{>message}}</p>{{/if}}
+            {{if created.length || trashed.length}}
+            <div class="pipeline-card-cols">
+              {{if created.length}}
+              <div><h6>{{if kind === "trim"}}Will change{{else}}Will be created{{/if}}</h6><ul>{{for created}}<li>{{>name}}{{if size}} <span class="text-secondary">{{>size}}</span>{{/if}}</li>{{/for}}</ul></div>
+              {{/if}}
+              {{if trashed.length}}
+              <div><h6>Moved to {{>trashFolder}} afterwards</h6><ul>{{for trashed}}<li>{{>name}}</li>{{/for}}</ul></div>
+              {{/if}}
+            </div>
+            {{/if}}
+            {{if details.length}}
+            <details><summary>Technical details</summary><pre>{{for details}}{{>#data}}
+{{/for}}</pre></details>
+            {{/if}}
+          </article>
+          {{/for}}
         </div>
         {{else}}
-        <p class="text-secondary">Nothing to do.</p>
+        <p class="text-secondary">Nothing to build or trim.</p>
+        {{/if}}
+
+        {{if view.games.cleanup.length}}
+        <h5>Cleanup <span class="text-secondary small">(files an XCI already covers; moved, never deleted)</span></h5>
+        <details class="pipeline-cleanup" {{if view.games.cleanup.length < 8}}open{{/if}}>
+          <summary>{{:view.games.cleanup.length}} file(s) to move to the trash folder</summary>
+          <ul class="pipeline-cleanup-list">
+            {{for view.games.cleanup}}
+            <li>{{if canSelect}}<input type="checkbox" class="form-check-input pipeline-action-select" data-key="{{attr:key}}" aria-label="Move {{attr:name}}" {{if selected}}checked{{/if}}> {{/if}}{{>name}} <span class="text-secondary small">{{>reason}}</span></li>
+            {{/for}}
+          </ul>
+        </details>
         {{/if}}
 
         {{if view.space.length}}
@@ -797,27 +901,32 @@
 
         {{if view.archives.length}}
         <h5>Archives</h5>
-        <table class="table table-sm align-middle pipeline-archives">
-          <thead><tr><th scope="col">Archive</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead>
-          <tbody>
-            {{for view.archives}}
-            <tr><td><code>{{>path}}</code></td><td>{{>status}}</td><td>{{if extracted && extracted.length}}{{:extracted.length}} file(s) extracted. {{/if}}{{if trashed_to}}Moved to <code>{{>trashed_to}}</code>. {{/if}}{{>reason}}{{>error}}</td></tr>
-            {{/for}}
-          </tbody>
-        </table>
+        <ul class="pipeline-archives">
+          {{for view.archives}}
+          <li><code>{{>path}}</code> <span class="text-secondary">{{>status}}{{if extracted && extracted.length}}, {{:extracted.length}} file(s) extracted{{/if}}{{if trashed_to}}, moved to {{>trashed_to}}{{/if}}</span>{{if error}} <span class="pipeline-note">{{>error}}</span>{{/if}}</li>
+          {{/for}}
+        </ul>
         {{/if}}
 
-        {{if view.skipped.length}}
-        <details class="pipeline-skipped">
-          <summary>Skipped files ({{:view.skipped.length}})</summary>
+        {{if view.ignored.count}}
+        <details class="pipeline-ignored">
+          <summary>Show ignored items ({{:view.ignored.count}}): not games, nothing to decide</summary>
+          {{if view.ignored.archives.length}}
+          <h6>Archives with no Switch files</h6>
+          <ul>{{for view.ignored.archives}}<li><code>{{>path}}</code></li>{{/for}}</ul>
+          {{/if}}
+          {{if view.ignored.skipped.length}}
+          <h6>Skipped files</h6>
           <table class="table table-sm align-middle mb-0">
             <thead><tr><th scope="col">File</th><th scope="col">Code</th><th scope="col">Reason</th></tr></thead>
             <tbody>
-              {{for view.skipped}}
+              {{for view.ignored.skipped}}
               <tr><td><code>{{>path}}</code></td><td>{{>code}}</td><td>{{>reason}}</td></tr>
               {{/for}}
             </tbody>
           </table>
+          {{/if}}
+          {{if view.peanuts && view.peanuts.missing}}<p class="text-secondary mt-2 mb-0">Peanuts Native: {{:view.peanuts.missing}} supported game(s) are not in your library (see the Library tab).</p>{{/if}}
         </details>
         {{/if}}
       </section>

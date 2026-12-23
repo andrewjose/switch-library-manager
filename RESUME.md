@@ -90,3 +90,164 @@ FOR CLAUDE / ANDREW: nothing to apply. The builder session's tracker text was ap
 - 2026-12-07: CORRECTION: the online tracker sheet (https://claude.ai/artifact/XgRuxDoLEkJsAfeDExdBr4) IS reachable. It is a Claude Sheet: use the Claude Docs connector (guide topic.sheets, read ref {"object":"project","id":"XgRuxDoLEkJsAfeDExdBr4"} to get the workbook node id, then readCells/applyEdits on sheet "Projects"); the artifact tools (read_artifact) cannot show its cells. Row 54 updated (revision 273). Earlier "unreachable" notes were wrong.
 - 2026-12-07 10:05: Hogwarts Legacy merged XCI CONFIRMED in Eden (Properties): version 1.0.5, XCI 18.3 GB, DLC 1-5 listed, no Update (NAND) entry (so 1.0.5 comes from the XCI). Boot to title not checked. Multi-volume RAR + RAR5 unpack + 17.1 GiB merge verified end to end on a COPY. Verified real-file merges: Kirby, Story of Seasons, NieR:Automata, Dragon Quest Monsters, Hogwarts Legacy. NEXT: push, then real run on F:\Switch stuff\Transfer staging (plan first, review, then apply).
 - 2026-12-07 17:55: BUG FIX in scripts\slm.ps1: the extract step used `-cleanup=false`, which also stops archives being moved to `_to_delete` after unpacking (unpackOne returns early when Cleanup is off). It now uses `--apply --only zz-extract-only-nothing-matches-this` (unpack stage runs, archives trashed, every merge/trash/trim action skipped as "not selected"). Proper fix later: separate option for archive trashing. New `scripts\switch-stuff-plan.ps1`: lists all archives in F:\Switch stuff (size, free space), asks y/n, extracts, then prints the full dry-run plan (never applies). Not parser-checked in the sandbox: run the Parser::ParseFile one-liner first.
+
+## 2026-12-07 20:58 PT - Switch stuff extract + plan run finished (unattended)
+- `scripts\switch-stuff-plan.ps1 -Yes` ran 17:59-20:22 PT (extract ~2h17m, plan ~6m). Outputs: `testdata\switch-stuff-extract-20261207-175938.txt`, `testdata\switch-stuff-plan-20261207-175938.txt`.
+- Extract: 108 done, 97 skipped (68 nothing to unpack, 29 already in library), 9 failed (all macOS `._` junk or mods zips under Tools & Utilities\mods; ignore).
+- Plan (NOT applied): 107 merge, 16 trim (23.3 GiB), 415 trash (292 merge sources, 65 already in XCI, 19 duplicates/superseded), 533 planned / 5 blocked, writes ~536 GiB.
+- Blocked: Octopath Traveler 0 merge + 4 trashes - source XCI truncated by 1536 bytes (partitions end 3784698368, file 3784696832). Needs a fresh copy.
+- 209 "malformed" skips are `._` AppleDouble files in Tools\mods\NX-60FPS-RES-GFX-Cheats-main\titles (harmless).
+- rardecode v2.4.6 has no goroutines (only mutexes): decoding is single-threaded. Andrew will pre-unrar himself if slow.
+- NEXT: Andrew reviews the plan; apply only with his explicit OK.
+
+## 2026-12-07 21:30 PT - Apply step prepared (Andrew approved "run the plan")
+- Verified extraction: PFS0 header check on all 385 NSPs = 383 ok; 2 old problems (Hogwarts staging update truncated, Fire Emblem 3 Houses base 2 bytes short). 114 extracted archives deleted from _to_delete (188 GB, Andrew's OK); F: free 756 GiB.
+- New script `scripts\switch-stuff-apply.ps1` (status: testdata\switch-stuff-apply-status.txt, output: testdata\switch-stuff-apply-<stamp>.txt). Andrew runs it locally; a scheduled check watches the status file.
+- Run: & "E:\Projects\Switch Library Manager\repo\scripts\switch-stuff-apply.ps1" (close the GUI first). Octopath Traveler 0 actions (5) are blocked on a truncated source XCI.
+- NEXT: when APPLY DONE, review the apply output, rescan, update tracker + sheet row 54.
+
+## 2026-12-08 01:00 PT - Real apply on F:\Switch stuff DONE (started 21:49, finished 00:46 PT)
+- Output: testdata\switch-stuff-apply-20261207-214954.txt. Result: 520 done (104 merges, 15 trims, 401 trashes), 3 failed, 5 blocked, 10 skipped. Free space on F: 290 GiB; _to_delete holds 401 files / 581 GB (moved, not deleted; Andrew decides when to empty it).
+- Failed/needs follow-up:
+  1. Thief The Dark Project Remastered merge (#4): missing key titlekek_16 - prod.keys is too old for key generation 16 (current dump covers 00-15). Sources left in place. Needs a newer prod.keys.
+  2. Fire Emblem Three Houses merge (#27): base NSP is 2 bytes short (truncated); 8 dependent trashes skipped. Needs a fresh base NSP.
+  3. Yooka-Laylee Impossible Lair trim (#123): refused, non-padding byte at offset 5181710848 (safety check). XCI left untouched.
+  4. Octopath Traveler 0 (5 actions) blocked on truncated source XCI (1536 bytes short).
+- Post-apply NSP check: 18/19 ok (only the Fire Emblem base).
+- NEXT: get newer prod.keys + fresh Fire Emblem base + fresh Octopath XCI, rerun plan/apply for those games (use --only); Andrew can empty _to_delete (581 GB) when satisfied; push local commits (ab7caea..) and add switch-stuff-apply.ps1.
+
+## 2026-12-08 03:20 PT - _to_delete emptied; fix script for the 3 failed games
+- Andrew OK'd deleting finished sources: emptied F:\Switch stuff\_to_delete (401 files, 581 GB); F: free 870 GiB.
+- Key generations: tool messages use HEX names (titlekek_16 = generation 0x16 = 22). Old `prod 22.5.0` had titlekek up to 15 (hex); new `E:\Downloads\Keys-23.5.0\prod.keys` has titlekek_16 (not 17).
+- New script `scripts\switch-stuff-fix3.ps1`: copies new keys to `F:\Switch stuff\Tools & Utilities\prod 23.5.0\`, copies the fresh Fire Emblem (2-part RAR) + Octopath 0 XCI RAR from E:\Downloads, moves old truncated FE base NSP / Octopath XCI to _to_delete, extracts, plans, y/n, applies. Status: testdata\switch-stuff-fix3-status.txt.
+- NEXT: Andrew runs it; then verify Thief/FE/Octopath XCIs (Eden), update tracker + sheet row 54 (still says Thief/FE/Octopath pending).
+
+## 2026-12-08 04:25 PT - archives already in the library go to the trash (no memory file)
+- Why: after the real apply, the 29 archives skipped as "already in the library" stayed in place; once their NSPs were merged away they looked new and a second extract started rebuilding them.
+- Change: `src/backend/library/run.go` (`settleCoveredArchive`, `trashArchive`), test `archivecleanup_test.go`, run_test.go expectation updated. With cleanup on, a covered archive is moved to _to_delete (the plan says so first). Andrew rejected a processed-archives record (a lost XCI must be rebuildable from a re-added archive), so none exists.
+- Tested in sandbox (go test ./backend/library ./backend/pipeline pass). NOT rebuilt: needs `wails build` and `go test ./backend/...` on Andrew's PC; not committed.
+- Old ledger version kept for reference in testdata\_tmp\patch\old (can be removed).
+
+## 2026-12-08 19:09 PT - fix3 apply DONE (Thief, Fire Emblem 3H, Octopath 0)
+- Apply ran 18:58:47-19:09:17 PT (about 10.5 min, ~54 MB/s): 80 done, 1 failed, 0 blocked. Output: testdata\switch-stuff-fix3-apply-20261208-033540.txt.
+- New XCIs (header 'HEAD' ok, sizes plausible): Thief 12.5 GB at F:\Switch stuff root; Fire Emblem 3H 13.5 GB and OCTOPATH TRAVELER 0 "(2)" 5.7 GB in F:\Switch stuff\Archives to extract. NOT yet moved to XCI\ (asking Andrew).
+- Failures: the 9 unreadable mod "archives" (0-byte / macOS ._ stubs) and HLM-C-NSwTcH-NSP-Update203-Ziperto.rar (bad file checksum = corrupt RAR; stays in _archives_leftover). Yooka-Laylee trim refused (non-padding byte at 5181710848; file left untouched).
+- _archives_leftover now holds only: HLM rar, Octopath .xci.part (117 MB partial), Tomodachi Life XCI (trimmed, 7.06 GB, a real game file). Do NOT delete the folder blindly; ask Andrew about Tomodachi.
+- TODO in tool: skip unreadable/0-byte archives instead of planning them.
+- 2026-12-08 19:15 PT: Andrew approved; moved Thief, Fire Emblem 3H, Octopath 0 (renamed without "(2)") and the Tomodachi Life XCI into F:\Switch stuff\XCI. XCI\ now has TWO Tomodachi files: "...[Base].xci" (7.06 GB, trimmed) and "...[Base] (2).xci" (6.75 GB, 2026-12-08 08:20): Andrew to decide which to keep. ~30 finished XCIs from the first run (Arcade Archives, LISA, MGS, ...) still sit in F:\Switch stuff\Archives to extract (asked Andrew whether to move to XCI\). _archives_leftover now only has the corrupt HLM rar + Octopath .xci.part.
+- 2026-12-08 19:18 PT: Andrew approved: moved the 29 finished XCIs from "Archives to extract" into XCI\ (no name collisions; Archives to extract is now empty). Deleted F:\Switch stuff\_archives_leftover (corrupt HLM rar + Octopath .xci.part). Open question for the tool: merge output lands beside the base source file (so XCIs ended up in "Archives to extract"); consider an option for an output folder (e.g. XCI\). Still open: two Tomodachi XCIs in XCI\ (Andrew to pick); _to_delete holds this run's 76 trashes (not deleted).
+
+## 2026-12-08 19:45 PT - two tool fixes (tests pass in sandbox; NOT rebuilt, NOT committed)
+- `backend/xcitool/xci.go` (`filesEnd`): an XCI whose declared secure-partition size runs 512-1536 bytes past the file is accepted when every inner file fits. Real data from Andrew's library: Gundam SEED Battle Destiny, Rhythm Heaven Groove, Tales of Xillia Remastered, and the ORIGINAL Octopath Traveler 0 XCI (blocked by the old check, 1536 bytes short, all files complete) were all this harmless padding case. Fire Emblem 3H base NSP (last NCA 2 bytes outside the file) was a real truncation and is still refused. Tests: `TestInspectAcceptsCutPadding`, `TestInspectStillRejectsLostFileData`.
+- `backend/library/run.go` (`notAnArchive`, empty-file skip): 0-byte and wrong-signature archives are skipped in the plan. Test: `TestRunSkipsFilesThatAreNotArchives`.
+- Andrew: `wails build`, `go test ./backend/...`, commit. Docs: docs\library-pipeline.md (last section).
+- Sandbox note: sandbox go.mod was edited (go 1.24 + replace mirrors) for testing only; the PC go.mod is untouched.
+- `--output-folder` already exists (console flag + GUI field + settings library_pipeline.output_folder); no code needed.
+
+## 2026-12-08 19:55 PT - F:\Switch stuff cleanup (Andrew approved)
+- Deleted: _to_delete contents (153.7 GB), 1,054 ._ files, 8 .DS_Store, 49 .rar.ok, 3 zero-byte archives (60fps.rar, 60_FPS.zip, Legends.zip), 55 empty folders (re-created "Archives to extract"), partial Hogwarts copy in Transfer staging (159 MB).
+- Moved 54 finished XCIs from root / NSP\todo / Peanuts Native downloads / Transfer staging into XCI\ (now 437 before the dup deletes).
+- Deleted 8 older duplicate XCIs after confirming the kept one has at least the same cnmt entries and reads fully: Crow Country v131072, Tomodachi base-only, DoDonPachi v0, MARVEL v196608, Monster Train v0, Hades II v196608, Fight N Rage v0, Story of Seasons (no version). KEPT BOTH Fantasy Life i copies: the "La pequena ladrona" v458752 (2) has 5 cnmt (extra DLC), the v786432 has 2: waiting on Andrew.
+- NOTE: NCA-name-vs-SHA256 check is NOT a valid integrity test for these files (every tool-built or converted XCI, even A Short Hike, shows mismatches: crypto-converted NCAs keep their old name). Use structure + complete-read checks, or load in Eden.
+
+## 2026-12-08 20:15 PT - Fantasy Life i removed, ESP Ra.De. copy, docs refreshed
+- Andrew said "just remove both": both Fantasy Life i XCIs were permanently deleted from F:\Switch stuff\XCI (v786432 and the v458752 (2) copy). XCI\ now holds 427 XCIs. The Peanuts Native downloads\Fantasy Life i folder was left alone.
+- Copied (not linked: hard links cannot cross drives F: to E:) `Esp ra de psi xci.com [0100F9600E746000] [v131072] (1G+1U).xci` (894 MB, cmp-identical) to E:\Downloads\switch stuff\.
+- Tracker updated: E:\Projects\_PROJECT-TRACKER.md (dated line 20:15) and online sheet row 54 (G..N, revision 295).
+- Standing rule (Andrew, 2026-12-08): always update ALL docs (tracker + sheet, RESUME.md, README/handoff docs) before finishing work.
+- Still Andrew's: `wails build`, `go test ./backend/...`, commit/push (nothing from 2026-12-08 is committed).
+
+## 2026-12-10 10:20 PT - NEW TODO (planned with Andrew, pick up Sat 2026-12-12 8pm PT)
+Goal: drop dumps/updates/DLC into one inbox folder; the tool extracts, scans, merges, cleans up, and the result is an updated XCI library. Build it INTO the tool (GUI + console), not only a script.
+1. Settings: "Inbox folder" + "Library XCI folder" (saved); console `--inbox` runs with no other flags.
+2. One "Process inbox" action: extract archives, scan inbox AND library XCI folder (so updates land on existing XCIs), plan, review, apply, XCIs go to the library folder, covered files to _to_delete. Fixes the deferred "extract, then plan" step.
+3. Plan-time warnings: truncated NSP sources (PFS0 end > file size), key generation newer than prod.keys, duplicate game.
+4. Plan screen redesign (layout only; all current info stays, same plan data, no backend change; drawn in src/frontend/app.js + library_pipeline.js): sticky header (totals, Apply, filters, select all ready); one card per game with colour status stripe (ready/needs attention/skipped) and a plain sentence ("Build XCI from base + update 1.0.5 + 5 DLC (11.2 GB)"); two columns (will be created | will be moved to trash); warnings on the card; technical detail (paths, bytes) in an expander; separate Cleanup section; filters (problems / builds / cleanup).
+5. Step 1 of that: a static HTML mockup using real plan data (Hogwarts, Fire Emblem) for Andrew to react to, then wire it in.
+6. make-shortcuts.ps1: desktop shortcut for "Process inbox"; update README/docs/RESUME.md/tracker/sheet at each stage (standing rule).
+
+## 2026-12-13 PT - plan screen mockup made (todo step 5 done)
+- Static mockup (real data from the fix3, Kirby and Hogwarts plans): `E:\Projects\Switch Library Manager\mockups\plan-screen-mockup.html`. Sticky summary/Apply/filters header, problems box, one card per game with status stripe + badge + plain sentence + created/trashed columns + collapsed technical details, separate Cleanup section.
+- NEXT: Andrew reacts to the layout; then wire it into src/frontend (app.js + library_pipeline.js), then the inbox settings / Process inbox action / plan-time warnings (todo items 1-3), shortcut (6).
+
+## 2026-12-14 PT - plan screen cards + noise filtering coded (NOT rebuilt, NOT committed)
+- Andrew approved the mockup and the noise table ("Yup this looks good").
+- Changed: `src/frontend/library_pipeline.js` (gamesView, ignoredItems, splitWarnings, resultsView extras, helpers), `src/frontend/index.html` (results template: pills, cards, cleanup, archives, ignored toggle), `src/frontend/app.css` (card styles), `src/frontend_tests/library_pipeline.test.mjs` (4 new tests, 16 pass; all other frontend unit tests pass on Node 22 in the device VM), `src/frontend_tests/ui/pipeline.spec.mjs` (updated selectors; syntax-checked only, Playwright not run), `docs/library-pipeline.md` (new section). Originals: /tmp copies only; use git diff.
+- Andrew: `wails build`, open the Library pipeline tab, Plan, check the look; `npm test` (Node 24) for the Playwright specs; `go test ./backend/...`; commit/push. Not visually verified by me.
+- Still TODO from the 2026-12-10 list: inbox + library folder settings, "Process inbox" action / `--inbox`, extract-then-plan, plan-time warnings (truncated NSP, key generation newer than prod.keys), shortcut.
+
+## 2026-12-14 23:50 PT - sub-agents started on the inbox-to-XCI work (cloud sandbox copies; nothing on the PC changed yet)
+- Agent "warn" (Sonnet) in /home/claude/work-warn: plan-time blocks for truncated NSP sources and prod.keys too old. Output: /home/claude/patches/warn.diff.
+- Agent "core" (Opus) in /home/claude/work-core: inbox + library folder settings, `--inbox`/`--library-folder`/extract flags, non-destructive extract phase before plan, app bindings. Output: /home/claude/patches/core.diff + core-notes.md.
+- Then (me): merge both diffs onto the PC repo, GUI (settings fields, "Process inbox" button wired to the new bindings), make-shortcuts entry, docs, tracker/sheet. Sandbox only tests library/xcitool/xcibuild/archiveunpack/pipeline; console/consoleapp/app/settings need Andrew's `go test ./backend/...` on the PC.
+- If the session dies: the sandbox copies may be gone; restart from the 2026-12-10 TODO list above.
+
+## 2026-12-15 PT - backend inbox work merged into the repo (NOT built, NOT committed)
+- Applied from sub-agents (sandbox copies, patches saved in E:\Projects\Switch Library Manager\patches\: warn.diff, core.diff, core-notes.md): plan-time blocks for truncated NSPs and old prod.keys (library/nspcheck.go, xcibuild/required.go, preflight.go); inbox mode backend (library/extract.go, Options.Inbox/LibraryFolder/Extract, settings inbox_folder + library_folder, console --inbox/--library-folder/--extract, app ExtractInbox binding). Sandbox tests pass (library, xcitool, xcibuild, archiveunpack, pipeline, settings, console). consoleapp and app could NOT be built in the sandbox (wails/excelize missing): only type-checked with stand-ins. The patches\.tmp folder holds leftover temp files, safe to delete.
+- Docs updated: docs/library-pipeline.md (Inbox mode), docs/settings.md (two new keys).
+- GUI wiring (settings fields, Inbox section with Extract / Plan inbox / Process inbox buttons) is with a sub-agent; its patch will land in src/frontend + frontend_tests.
+- Andrew on the PC: `cd src; gofmt -l backend; go vet ./...; go test ./...`, `wails build` (regenerates the wailsjs bindings), then test an inbox plan/apply on COPIES only. Then shortcut for "Process inbox" in scripts\make-shortcuts.ps1 (not done yet).
+
+## 2026-12-15 PT - GUI + shortcut for the inbox workflow merged (NOT built, NOT committed)
+- Applied patches\gui-frontend.diff + gui-tests.diff (sub-agent, Sonnet): Settings fields "Inbox folder" / "Library XCI folder"; Library pipeline tab "Inbox" section (Extract archives, Plan inbox (dry run), Process inbox…), not-configured alert, extract report block; ExtractInbox binding + models.ts edited BY HAND (wails build regenerates them); 8 new Playwright specs (NOT run). Frontend unit tests: all pass on Node 22 (library_pipeline 20 tests).
+- New scripts\inbox.ps1 and a "SLM Inbox to XCI" shortcut in scripts\make-shortcuts.ps1. Both parse clean with a PowerShell grammar parser (tree-sitter) - never executed on Windows.
+- Known wording gap: plan confirm text may say "unpacked first" for archives that were already extracted and are only moved to the trash.
+- Andrew, in order: `cd src; gofmt -l backend; go vet ./...; go test ./...`; `npm test` (Node 24, Playwright); `scripts\make-shortcuts.ps1 -Rebuild`; set Inbox + Library folders in Settings; try on COPIES (small inbox + a copy of a few library XCIs); then commit/push. Leftover temp files in patches\.tmp can be deleted.
+
+## 2026-12-23 11:45 PT - test runner added; finished test copies deleted
+- CURRENT STATE: the exe in src\build\bin is from 2026-12-07. Everything from 2026-12-08 to 12-15 below (covered archives to trash, padding-short XCIs accepted, non-archives skipped, plan screen cards, inbox mode backend + GUI + inbox.ps1, plan-time blocks) is NOT built, NOT run on Windows and NOT committed (29 modified + 11 new files; 2 older commits unpushed).
+- NEW: `E:\Projects\Switch Library Manager\testdata\Test-SLM.ps1` (= /mnt/e/Projects/Switch Library Manager/testdata/Test-SLM.ps1) and `run-tests.cmd` beside it (double-click for a menu; Launchpad button "Run tests").
+  - Steps: `checks` (gofmt -l backend, go vet ./..., go test ./...), `build` (wails generate module + wails build; go build fallback), `ui` (npm ci if needed, npm run test:unit, npx playwright install chromium, npm run test:ui), `warn` (Graze base + an update cut 1 MiB short: plan must say "is truncated" and block it), `inbox` (COPY in testdata\inbox-test: library = old Story of Seasons XCI; inbox = its 1.5.0 update NSP, Graze base+update NSPs, the 3 DQM RARs; plan, extract+plan, y/n, apply, then checks: XCI count, 'HEAD' at 0x100, SoS XCI grew, inbox empty, every input still exists in place or in _to_delete, no .slm-extract-* left, second plan has 0 planned), `gui` (opens the app, 9-item checklist answered y/n/note), `all` (checks, build, ui, warn, inbox; stops at the first failure), `status`, `clean`.
+  - Options: `-Quick` (no RARs), `-Yes` (no questions), `-Keys path`. Keys default: prod 23.5.0, then 22.5.0, then bin.
+  - Safety: only `--inbox <copy> --library-folder <copy>` is passed; the apply is refused if any plan path or scanned folder is outside the COPY. inbox/warn refuse to run when the exe is older than the newest backend .go file.
+  - Results: testdata\runs\<time>\*.txt and testdata\latest-summary.txt. A new session should read latest-summary.txt first.
+  - Verified: parses clean in PowerShell 7.4 (real parser) and every step ran end to end on Linux against a stand-in exe and stand-in go/wails/npm. NOT run on Windows PowerShell 5.1, and never against the real exe: argument quoting and the real output wording (counts are read with regexes from text.go's Summary lines) are the things to watch on the first run.
+- Deleted (Andrew approved, permanent): testdata\hogwarts2-copy, nier-copy, hogwarts-copy, kirby-copy (101 GB). Kept as test inputs: dqm-copy (17 GB), sos-copy (6.7 GB), graze-counter (0.6 GB); they can go once the inbox test passes. Old plan/apply logs kept.
+- The tool does not manage emulator saves (Andrew asked): it only handles NSP/XCI/archives.
+- Open: Thief / Fire Emblem 3H / Octopath 0 XCIs never logged as checked in Eden; Hogwarts not booted to title; no console test. The 2026-12-23 Sailing Era chat found that game's XCI has a base NCA hactoolnet cannot decrypt (the Sailing Era notes call the base NCA sparse); not confirmed whether this fork built that XCI. Check before trusting title-key conversion for every game.
+- NEXT (Andrew): run-tests.cmd, 7 (all), then 6 (gui); Eden check of testdata\inbox-test\library; then commit/push. Shortcuts now come from the Launchpad registry (E:\Projects\_LAUNCHPAD\tools.json), not scripts\make-shortcuts.ps1.
+- Tracker: local row + Change log line done. Online sheet row 55 updated too (status Needs playtest, next step, date; revision 447). FOR CLAUDE / ANDREW: nothing to apply.
+
+## 2026-12-23 12:15 PT - first test run failed on one Go test; fixed
+Run 20261223-114552 stopped at go test: TestPipelineFrontendFixtureContracts (the inbox sample data in pipeline_fixtures.json was not generated by the Go test). Added inboxFolders/extract/extractDry to backend/app/pipeline_fixture_test.go, regenerated the JSON (same data), and fixed a doubled #pipeline-results selector in frontend_tests/ui/pipeline.spec.mjs.
+Verified in the cloud on Linux (Go deps via GitHub mirrors): go vet, go test (all pass), GOOS=windows go vet, unit 111/111, UI 67/67. Not yet run on Windows. Originals: E:\Projects\_BACKUPS\Switch Library Manager\20261223-1215.
+NEXT: run-tests.cmd 7 again, then 6.
+
+## 2026-12-23 12:20 PT - run 20261223-120656
+checks + build PASS (new exe 12:07). UI step failed only because the PC has Node 26 and scripts/test.mjs requires 24. Test-SLM.ps1 now fetches a private Node 24 into testdata\_tools (asks first; original in _BACKUPS\Switch Library Manager\20261223-1220). Parses cleanly, not yet run on Windows. warn and inbox not run yet.
+NEXT: run-tests.cmd 3, 4, 5, then 6.
+
+## 2026-12-23 12:14 PT - test menu loops
+Test-SLM.ps1 now returns to the menu after each pick (q quits); -Step runs are unchanged. Originals in _BACKUPS\Switch Library Manager\20261223-1230.
+
+## 2026-12-23 12:28 PT - status
+Windows: ui PASS (run 20261223-120852). warn FAIL (121342): cut-short update is skipped at scan as "malformed: failed to read NCA header EOF", so nspTruncation never runs and the plan merges and trashes the base alone. inbox (121357) still extracting the DQM base when checked.
+NEXT: finish inbox (y/n), then fix the skip reason/block for truncated NSPs, rebuild, rerun 4; then 6.
+
+## 2026-12-23 13:10 PT - inbox test passed; gui step rewritten
+Run 20261223-121357 (inbox): 12/12 PASS. Eden check of testdata\inbox-test\library still to do. GUI run 130046: items 1-4 passed, then stopped; the old checklist reused the emptied inbox-test. Step 6 now builds its own testdata\gui-test COPY and walks through 8 do/check steps (mock-tested on Linux only).
+Noticed: merged XCI for Story of Seasons is named "... [v262144] (1G+1U+10D) (2).xci" (old name, not updated).
+NEXT: run-tests.cmd 6; then fix the truncated-NSP skip reason/block (step 4 FAIL); update online sheet row 55.
+
+## 2026-12-23 13:15 PT - GUI confirm bug fixed (needs rebuild)
+- GUI test (step 6, step 5 of 8): Extract did nothing. Cause: Windows question dialogs only return Yes/No, but ConfirmLibraryPipeline waited for "Apply", so GUI Extract AND Apply always cancelled.
+- Fix: repo/src/backend/app/dialogs.go (+pipeline_test.go) now uses Yes/No, default No. go test ./backend/app + windows vet pass; NOT yet rebuilt or checked on Windows.
+- NEXT: close the app, run-tests.cmd 2 (build), then 6. Then fix truncated-NSP skip reason/block.
+
+## 2026-12-23 13:20 PT - GUI walk passed
+- Step 6 all 8 steps OK on the 13:15 build, incl. Extract + Process inbox (summary shows FAIL only because he typed "yes"; runner now accepts yes/no).
+- App inbox settings now point at real folders: inbox F:\Switch stuff, library F:\XCI (confirm before a real run).
+- NEXT: truncated-NSP skip reason/block, "(2)" XCI naming, Eden check of testdata\inbox-test\library, commit/push.
+
+## 2026-12-23 13:35 PT - truncated-NSP and XCI naming fixes (needs rebuild + run)
+- Cut-short NSP skipped by the scan is now named "... is truncated" and every merge/move for its game is blocked (title ID from ticket/cert names or [titleid] tag; warning if neither). library/nspcheck.go (markTruncated, blockTruncatedGames), run.go.
+- Extending an XCI raises its single [vN] tag to the new version instead of adding " (2)" (names.go bumpVersionTag). DLC-only adds still get " (2)".
+- go test ./... and GOOS=windows go vet pass on Linux. NOT run on Windows.
+- NEXT: run-tests.cmd 7 (rebuild + warn + inbox), Eden check of testdata\inbox-test\library, then commit/push.
+
+## 2026-12-23 14:06 PT - full automated run passed
+- run 20261223-132321 (step all): 20/20 PASS on Windows, exe built 13:23; cut-short update named + blocked; SoS XCI now [v655360].
+- NEXT: Andrew Eden check of testdata\inbox-test\library; then commit/push (45 uncommitted files; needs his OK).
+
+## 2026-12-23 14:10 PT - committed and pushed
+- All work committed on feature/library-pipeline and pushed (Andrew asked). Remaining: Eden check of testdata\inbox-test\library.

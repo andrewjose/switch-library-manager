@@ -3,6 +3,7 @@ import {
     CancelLibraryPipeline,
     CheckUpdate,
     ExportXLSX,
+    ExtractInbox,
     ConfirmLibraryPipeline as ConfirmNativeLibraryPipeline,
     ConfirmOrganization as ConfirmNativeOrganization,
     GetOrganizationPreview,
@@ -48,6 +49,10 @@ import {
     peanutsView,
     peanutsRowMatches,
     pipelineSettings,
+    extractCancelled,
+    extractSummary,
+    inboxConfigured,
+    inboxRunOptions,
     planSummary,
     resultsView,
     defaultSelection, toggleSelection, selectedActionKeys
@@ -111,7 +116,10 @@ $(function () {
         pipelineOptions: undefined,
         pipelineResult: undefined,
         pipelineSelection: null,
-        pipelineError: undefined
+        pipelineError: undefined,
+        // Inbox section: folders edited for this run, last extract report.
+        pipelineInbox: undefined,
+        pipelineExtract: undefined
     };
 
     let currTable
@@ -1330,6 +1338,7 @@ $(function () {
                 state.missingGames = undefined;
                 state.organizationPreview = undefined;
                 state.pipelineOptions = undefined;
+                state.pipelineInbox = undefined;
                 if (state.library) loadPeanutsFlags();
                 applyTheme(state.settings.gui.theme);
                 document.getElementById("tab_btns").classList.toggle("hide_missing_games", state.settings.gui.hide_missing_games);
@@ -1463,7 +1472,9 @@ $(function () {
                     peanuts_check: form.elements.pipeline_peanuts_check.checked,
                     peanuts_include_missing: form.elements.pipeline_peanuts_include_missing.checked,
                     peanuts_refresh: form.elements.pipeline_peanuts_refresh.checked,
-                    peanuts_url: form.elements.pipeline_peanuts_url.value.trim()
+                    peanuts_url: form.elements.pipeline_peanuts_url.value.trim(),
+                    inbox_folder: form.elements.pipeline_inbox_folder.value.trim(),
+                    library_folder: form.elements.pipeline_library_folder.value.trim()
                 }
             };
         }
@@ -1497,6 +1508,14 @@ $(function () {
         }
 
         function settingsFolderSelected(target, path) {
+            if (target === "pipeline_inbox_folder" || target === "pipeline_library_folder") {
+                const input = document.querySelector('[name="' + target + '"]');
+                if (input) {
+                    input.value = path;
+                }
+                captureSettingsDraft();
+                return;
+            }
             if (target === "library_folder") {
                 const input = document.querySelector('[name="paths_library_folder"]');
                 if (input) {
@@ -2069,11 +2088,21 @@ $(function () {
             return [paths.library_folder, ...(paths.scan_folders || [])].filter(Boolean);
         }
 
+        function pipelineInboxFolders() {
+            if (!state.pipelineInbox) {
+                const saved = pipelineSettings(state.settings);
+                state.pipelineInbox = {inbox_folder: saved.inbox_folder, library_folder: saved.library_folder};
+            }
+            return state.pipelineInbox;
+        }
+
         function renderPipelineTab() {
             if (!state.pipelineOptions) state.pipelineOptions = defaultRunOptions(state.settings);
             $("#pipeline").html($("#pipelineTemplate").render({
                 folder: state.settings.paths.library_folder,
                 folders: pipelineFolders(),
+                // The Inbox section is offered once both folders are saved in Settings.
+                inbox: Object.assign({configured: inboxConfigured(state.settings)}, pipelineInboxFolders()),
                 options: state.pipelineOptions,
                 trash_folder: pipelineSettings(state.settings).trash_folder
             }));
@@ -2083,9 +2112,13 @@ $(function () {
         function renderPipelineResults() {
             const container = document.getElementById("pipeline-results");
             if (!container) return;
+            const view = resultsView(state.pipelineResult?.report, pipelineSettings(state.settings).trash_folder,
+                state.pipelineSelection, state.pipelineExtract);
             $(container).html($("#pipelineResultsTemplate").render({
                 error: state.pipelineError,
-                view: resultsView(state.pipelineResult?.report, pipelineSettings(state.settings).trash_folder, state.pipelineSelection)
+                // An extract-only run has no plan report, so its summary stands alone.
+                extract: view ? view.extract : extractSummary(state.pipelineExtract),
+                view
             }));
         }
 
@@ -2102,6 +2135,15 @@ $(function () {
                 };
             }
             return state.pipelineOptions || defaultRunOptions(state.settings);
+        }
+
+        function collectInboxFolders() {
+            const inbox = document.getElementById("pipeline-inbox-folder");
+            const library = document.getElementById("pipeline-inbox-library");
+            if (inbox && library) {
+                state.pipelineInbox = {inbox_folder: inbox.value.trim(), library_folder: library.value.trim()};
+            }
+            return pipelineInboxFolders();
         }
 
         // Every run (plan or apply) scans, which replaces the library view.
@@ -2137,13 +2179,74 @@ $(function () {
             });
         }
 
-        // Plan always runs first; Apply then asks for confirmation with the
-        // fresh plan's summary.
-        async function requestPipeline(apply) {
+        // Extract archives of the inbox (they are kept; only files are added).
+        function runExtract(dryRun, folders) {
+            const cancel = document.getElementById("pipeline-cancel-button");
+            showProgress(dryRun ? "Planning archive extraction (dry run)..." : "Extracting archives...");
+            cancel.hidden = false;
+            cancel.disabled = false;
+            cancel.textContent = "Cancel library pipeline";
+            const run = ExtractInbox({inbox_folder: folders.inbox_folder, library_folder: folders.library_folder, dry_run: dryRun});
+            return Promise.resolve(run).then(report => {
+                state.pipelineExtract = report;
+                state.pipelineError = undefined;
+                return report;
+            }).finally(() => {
+                cancel.hidden = true;
+                hideProgress();
+            });
+        }
+
+        function inboxNotConfigured(folders) {
+            if (inboxConfigured(folders)) return false;
+            state.pipelineError = "Set both the Inbox folder and the Library XCI folder first.";
+            loadTab("#pipeline");
+            return true;
+        }
+
+        async function requestExtract() {
             if (commandsBlocked() || openDialog() || !state.settings.paths.library_folder) return;
-            const options = collectPipelineOptions();
+            const folders = collectInboxFolders();
+            if (inboxNotConfigured(folders)) return;
             pipelinePending = true;
             try {
+                const confirmed = await ConfirmLibraryPipeline("Extract the archives in " + folders.inbox_folder + "?\n" +
+                    "Archives are kept. Only the NSP/XCI files inside them are added next to each archive; nothing is deleted or overwritten.");
+                if (!confirmed) return;
+                await runExtract(false, folders);
+                loadTab("#pipeline");
+            } catch (error) {
+                state.pipelineError = settingsErrorMessage(error);
+                loadTab("#pipeline");
+            } finally {
+                pipelinePending = false;
+            }
+        }
+
+        // Plan always runs first; Apply then asks for confirmation with the
+        // fresh plan's summary. An inbox run scans [library, inbox]; with
+        // extractFirst (Process inbox) the archives are extracted before the plan.
+        async function requestPipeline(apply, inbox = false, extractFirst = false) {
+            if (commandsBlocked() || openDialog() || !state.settings.paths.library_folder) return;
+            let options = collectPipelineOptions();
+            let folders = null;
+            if (inbox) {
+                folders = collectInboxFolders();
+                if (inboxNotConfigured(folders)) return;
+                // Files are extracted by the step before, never by the plan itself.
+                options = inboxRunOptions(options, folders, false);
+            }
+            pipelinePending = true;
+            try {
+                if (extractFirst) {
+                    const extracted = await runExtract(false, folders);
+                    if (extractCancelled(extracted)) {
+                        loadTab("#pipeline");
+                        return;
+                    }
+                } else {
+                    state.pipelineExtract = undefined;
+                }
                 // Apply keeps the ticks of the plan on screen; a new plan ticks everything.
                 const previous = apply ? state.pipelineSelection : null;
                 const plan = await runPipeline(false, options);
@@ -2203,6 +2306,40 @@ $(function () {
         $("body").on("click", ".pipeline-apply-action", e => {
             e.preventDefault();
             requestPipeline(true);
+        });
+
+        $("body").on("click", ".pipeline-inbox-extract", e => {
+            e.preventDefault();
+            requestExtract();
+        });
+
+        $("body").on("click", ".pipeline-inbox-plan", e => {
+            e.preventDefault();
+            requestPipeline(false, true, false);
+        });
+
+        $("body").on("click", ".pipeline-inbox-process", e => {
+            e.preventDefault();
+            requestPipeline(true, true, true);
+        });
+
+        $("body").on("input change", "#pipeline-inbox input", () => collectInboxFolders());
+
+        $("body").on("click", ".pipeline-inbox-select", e => {
+            if (commandsBlocked() || openDialog()) return;
+            const targetId = e.currentTarget.dataset.target;
+            SelectFolder().then(path => {
+                const input = document.getElementById(targetId);
+                if (path && input) {
+                    input.value = path;
+                    collectInboxFolders();
+                }
+            }).catch(error => showError(error.message, "#pipeline"));
+        });
+
+        $("body").on("click", ".pipeline-open-settings", e => {
+            e.preventDefault();
+            document.getElementById("settings-tab")?.click();
         });
 
         $("body").on("input change", "#pipeline-form input", () => collectPipelineOptions());
